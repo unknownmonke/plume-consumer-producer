@@ -9,6 +9,9 @@ import org.apache.kafka.clients.consumer.KafkaConsumer;
 import org.apache.kafka.common.errors.WakeupException;
 import org.apache.kafka.common.header.Headers;
 import org.plume.consumer.processing.ErrorOnFallback;
+import org.plume.consumer.retry.MaxRetriesExceededException;
+import org.plume.consumer.retry.RetriableException;
+import org.plume.consumer.retry.RetryCounter;
 import org.plume.event.Event;
 import org.plume.event.EventFactory;
 import org.plume.idempotency.IdempotencyKeyStore;
@@ -25,8 +28,7 @@ import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.function.BiConsumer;
 import java.util.function.Consumer;
 
-import static org.plume.common.Constants.getOrInferDlqTopic;
-import static org.plume.common.Constants.getOrInferErrorTopic;
+import static org.plume.common.Constants.*;
 
 @Slf4j
 public class EventConsumer implements Runnable {
@@ -43,20 +45,23 @@ public class EventConsumer implements Runnable {
     private final IdempotencyKeyStore idempotencyKeyStore;
     private final String dlqTopic;
     private final String errorTopic;
+    private final Integer maxRetriesPerMessage;
 
     private KafkaConsumer<String, Event> kafkaConsumer;
     private InternalEventProducer internalProducer;
+    private RetryCounter retryCounter;
 
 
     private EventConsumer(@NonNull ConsumerBootstrap consumerBootstrap,
-                         @NonNull BiConsumer<Headers, Event> consumerFunction,
-                         Consumer<ErrorOnFallback> errorCallback,
-                         StartupManager startupManager,
-                         ShutdownManager shutdownManager,
-                         Map<?, ?> customProperties,
-                         boolean enableIdempotencyCheck,
-                         IdempotencyKeyStore idempotencyKeyStore,
-                         String dlqTopic, String errorTopic
+                          @NonNull BiConsumer<Headers, Event> consumerFunction,
+                          Consumer<ErrorOnFallback> errorCallback,
+                          StartupManager startupManager,
+                          ShutdownManager shutdownManager,
+                          Map<?, ?> customProperties,
+                          boolean enableIdempotencyCheck,
+                          IdempotencyKeyStore idempotencyKeyStore,
+                          String dlqTopic, String errorTopic,
+                          Integer maxRetriesPerMessage
     ) {
         log.info("Initializing consumer...");
 
@@ -70,6 +75,7 @@ public class EventConsumer implements Runnable {
         this.idempotencyKeyStore = maybeSetIdempotencyStore(idempotencyKeyStore);
         this.dlqTopic = dlqTopic;
         this.errorTopic = errorTopic;
+        this.maxRetriesPerMessage = setOrDefault(maxRetriesPerMessage, MAX_RETRIES);
 
         setupConsumer();
     }
@@ -85,6 +91,8 @@ public class EventConsumer implements Runnable {
         this.internalProducer = buildInternalProducer();
         addStartupHook();
         addShutdownHook();
+
+        this.retryCounter = new RetryCounter(maxRetriesPerMessage);
     }
 
     private Properties buildConfig() {
@@ -199,12 +207,41 @@ public class EventConsumer implements Runnable {
                 return;
             }
         }
-        consumerFunction.andThen((_, _) -> {
-                if (enableIdempotencyCheck) {
-                    idempotencyKeyStore.save(consumerRecord, consumerBootstrap.getGroupId());
+        processRecordWithRetries(consumerRecord);
+    }
+
+    private void processRecordWithRetries(ConsumerRecord<String, Event> consumerRecord) {
+        try {
+            while(true) {
+                try {
+                    consumerFunction
+                        .andThen(onSuccess(consumerRecord))
+                        .accept(consumerRecord.headers(), consumerRecord.value());
+                    break;
+
+                } catch (RetriableException re) {
+                    log.warn("RetriableException occurred while processing record: {}", re.getMessage());
+
+                    retryCounter.increment(consumerRecord);
+
+                    if (!retryCounter.canRetry(consumerRecord)) {
+                        throw new MaxRetriesExceededException(
+                            "Max retries exceeded (" + maxRetriesPerMessage + ") for key: " + consumerRecord.key());
+                    }
                 }
             }
-        ).accept(consumerRecord.headers(), consumerRecord.value());
+        } finally {
+            // Resets counter on success or if max retries are exceeded.
+            retryCounter.remove(consumerRecord);
+        }
+    }
+
+    private BiConsumer<Headers, Event> onSuccess(ConsumerRecord<String, Event> consumerRecord) {
+        return (_, _) -> {
+            if (enableIdempotencyCheck) {
+                idempotencyKeyStore.save(consumerRecord, consumerBootstrap.getGroupId());
+            }
+        };
     }
 
     /* ------------------------------------------------------------------------ */
@@ -272,6 +309,7 @@ public class EventConsumer implements Runnable {
         private IdempotencyKeyStore idempotencyKeyStore;
         private String dlqTopic;
         private String errorTopic;
+        private Integer maxRetriesPerMessage;
 
         public ConsumerBuilder errorCallback(Consumer<ErrorOnFallback> errorCallback) {
             this.errorCallback = errorCallback;
@@ -313,11 +351,16 @@ public class EventConsumer implements Runnable {
             return this;
         }
 
+        public ConsumerBuilder maxRetriesPerMessage(Integer maxRetriesPerMessage) {
+            this.maxRetriesPerMessage = maxRetriesPerMessage;
+            return this;
+        }
+
         public EventConsumer build() {
             return new EventConsumer(
                 consumerBootstrap, consumerFunction, errorCallback, startupManager, shutdownManager,
-                customProperties, enableIdempotencyCheck, idempotencyKeyStore, dlqTopic,
-                errorTopic
+                customProperties, enableIdempotencyCheck, idempotencyKeyStore,
+                dlqTopic, errorTopic, maxRetriesPerMessage
             );
         }
     }

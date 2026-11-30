@@ -50,6 +50,8 @@
 
     - **Error, DLQ and replay** handling.
 
+    - Many **authentication mechanisms** including **OIDC**.
+
     - **Client-Side Field Level Encryption** (**CSFLE**) : Support for Hashicorp Vault.
 
 <br>
@@ -124,7 +126,7 @@ ProducerBootstrap producerBootstrap = ProducerBootstrap.with(
 config:
   layout: dagre
 ---
-flowchart TD
+flowchart LR
     A[Emits] --> B[Builds record]
     B --> ID{Idempotency enabled ?}
     ID -- Yes --> ID1[Builds idempotency hash]
@@ -154,7 +156,7 @@ flowchart TD
 config:
   layout: dagre
 ---
-flowchart TD
+flowchart LR
     A[Receives record] --> SCH{Entity check active ?}
     SCH -- Yes --> SCH1[Schema validation]
     SCH -- No --> B[Deserialization]
@@ -167,15 +169,21 @@ flowchart TD
     ID -- Yes --> ID1[Builds idempotency hash]
     ID1 --> ID2{Duplicate in store ?}
     ID -- No --> D[Processing]
+    D --> RES{{Result}}
     ID2 -- Yes --> DLQ[DLQ topic]
     ID2 -- No --> D
-    D --> ID3{Idempotency enabled ?}
+    RES -- Success --> ID3{Idempotency enabled ?}
     ID3 -- Yes --> ID34[Persists hash in IdempotencyKeyStore]
-
+    RES -- RetriableException --> R[Retries x times]
+    
     style DLQ fill:#f90,color:#fff
     style B fill:#fbc,color:#212
     style D fill:#6c6,color:#fff
+    style ID34 fill:#6c0,color:#fff
     style E fill:#f20,color:#fff
+    style FAUL_E fill:#f20,color:#fff
+    style R fill:#08f,color:#fff
     style SCH3 fill:#f20,color:#fff
+    style RES fill:#fcf9a4,color:#212
 ```
 <br>

@@ -32,6 +32,9 @@ import static org.plume.event.TestEventFactory.buildTestEvent;
 
 public class EventConsumerTest extends AbstractIT {
 
+    static final FlakyHandler flakyHandler = new FlakyHandler();
+
+
     @Test
     void consumer_should_process_events() throws ExecutionException, InterruptedException {
 
@@ -67,7 +70,6 @@ public class EventConsumerTest extends AbstractIT {
 
     @Test
     void consumer_should_handle_duplicates() {
-
         List<Event> values = new ArrayList<>();
 
         // Creates event, producer, consumer and DLQ topic.
@@ -189,6 +191,81 @@ public class EventConsumerTest extends AbstractIT {
                 // Asserts error callback has run.
                 assertThat(callback.size()).isEqualTo(1);
 
+                eventConsumer.stop(); // Closes polling thread.
+            });
+    }
+
+    @Test
+    void consumer_should_retry_processing_and_success() throws ExecutionException, InterruptedException {
+        List<Event> values = new ArrayList<>();
+        flakyHandler.failTimes(2);
+
+        // Default max retries value.
+        ConsumerBootstrap consumerBootstrap = ConsumerBootstrap.with(
+                KAFKA_CONTAINER.getBootstrapServers(),
+                "client-consumer",
+                new PlainTextSecurity(),
+                "test-eventconsumer-group")
+            .forTopic(TOPIC)
+            .build();
+
+        EventConsumer eventConsumer = EventConsumer.with(
+                consumerBootstrap,
+                flakyHandler)
+            .customProperties(Map.of(ConsumerConfig.AUTO_OFFSET_RESET_CONFIG, "earliest"))
+            .build();
+
+        producer.send(new ProducerRecord<>(TOPIC, "key", buildTestEvent())).get();
+
+        eventConsumer.run();
+
+        // Asserts that handler retried 2 times then succeeded.
+        Awaitility
+            .await()
+            .atMost(Duration.ofSeconds(15))
+            .pollInterval(Duration.ofSeconds(2))
+            .untilAsserted(() -> {
+                assertThat(values.isEmpty()).isTrue();
+                assertThat(flakyHandler.getInvocations()).isEqualTo(3);
+                assertThat(flakyHandler.getSuccesses()).isEqualTo(1);
+                eventConsumer.stop(); // Closes polling thread.
+            });
+    }
+
+    @Test
+    void consumer_should_retry_processing_and_fail_on_max_retries() throws ExecutionException, InterruptedException {
+        List<Event> values = new ArrayList<>();
+        flakyHandler.failTimes(4);
+
+        // Default max retries value.
+        ConsumerBootstrap consumerBootstrap = ConsumerBootstrap.with(
+                KAFKA_CONTAINER.getBootstrapServers(),
+                "client-consumer",
+                new PlainTextSecurity(),
+                "test-eventconsumer-group")
+            .forTopic(TOPIC)
+            .build();
+
+        EventConsumer eventConsumer = EventConsumer.with(
+                consumerBootstrap,
+                flakyHandler)
+            .maxRetriesPerMessage(4)
+            .customProperties(Map.of(ConsumerConfig.AUTO_OFFSET_RESET_CONFIG, "earliest"))
+            .build();
+
+        producer.send(new ProducerRecord<>(TOPIC, "key", buildTestEvent())).get();
+
+        eventConsumer.run();
+
+        // Asserts that handler retried 3 times then exceeded max retries.
+        Awaitility
+            .await()
+            .atMost(Duration.ofSeconds(15))
+            .pollInterval(Duration.ofSeconds(2))
+            .untilAsserted(() -> {
+                assertThat(values.isEmpty()).isTrue();
+                assertThat(flakyHandler.getInvocations()).isEqualTo(4);
+                assertThat(flakyHandler.getSuccesses()).isZero();
                 eventConsumer.stop(); // Closes polling thread.
             });
     }
