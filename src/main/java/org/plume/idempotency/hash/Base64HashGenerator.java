@@ -4,9 +4,10 @@ import lombok.NoArgsConstructor;
 import org.apache.kafka.common.errors.SerializationException;
 import org.plume.event.Event;
 import tools.jackson.core.JacksonException;
+
+import java.util.Base64;
 import java.util.Base64.Encoder;
 
-import static java.util.Base64.getEncoder;
 import static org.plume.serialization.Mapper.OBJECT_MAPPER;
 
 /**
@@ -15,7 +16,7 @@ import static org.plume.serialization.Mapper.OBJECT_MAPPER;
 @NoArgsConstructor
 public class Base64HashGenerator implements HashGenerator {
 
-    private final Encoder ENCODER = getEncoder();
+    private final Encoder ENCODER = Base64.getEncoder();
 
     @Override
     public String hash(Event event) {

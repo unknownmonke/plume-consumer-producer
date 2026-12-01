@@ -10,7 +10,6 @@ import org.plume.consumer.EventConsumer;
 import org.plume.event.Event;
 import org.plume.event.Type;
 import org.plume.idempotency.InMemoryIdempotencyKeyStore;
-import org.plume.idempotency.hash.Base64HashGenerator;
 import org.plume.integration.common.AbstractIT;
 import org.plume.producer.EventProducer;
 import org.plume.producer.ProducerBootstrap;
@@ -126,7 +125,6 @@ public class SerializationTest extends AbstractIT {
             .build();
 
         EventProducer eventProducer = EventProducer.with(producerBootstrap)
-            .hashGenerator(new Base64HashGenerator())
             .enableIdempotencyCheck()
             .idempotencyKeyStore(new InMemoryIdempotencyKeyStore())
             .dlqTopic(dlqTopic)

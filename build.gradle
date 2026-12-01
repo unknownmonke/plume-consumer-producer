@@ -56,6 +56,9 @@ dependencies {
     // --------- JSON ---------- //
     implementation "tools.jackson.core:jackson-databind:$jacksonVersion"
 
+    // Open-source implementation for JSON Canonicalization Scheme (RFC 8785).
+    implementation "io.github.erdtman:java-json-canonicalization:1.1"
+
     // --------- Logging --------- //
     implementation "org.slf4j:slf4j-api:$slf4jVersion"
     runtimeOnly "org.apache.logging.log4j:log4j-slf4j2-impl:$log4j2Version"
