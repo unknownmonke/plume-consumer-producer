@@ -9,6 +9,7 @@ public class EventHeaders {
     public static final String KEY = "key";
     public static final String OFFSET = "offset";
     public static final String PARENT_ID = "parentId";
+    public static final String GROUP_ID = "groupId";
     public static final String PARTITION = "partition";
     public static final String SOURCE_APP = "source.app";
     public static final String SOURCE_COMPONENT = "source.component";
