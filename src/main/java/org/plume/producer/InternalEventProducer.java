@@ -6,8 +6,8 @@ import org.apache.kafka.clients.producer.KafkaProducer;
 import org.apache.kafka.clients.producer.ProducerRecord;
 import org.apache.kafka.clients.producer.RecordMetadata;
 import org.plume.event.Event;
-import org.plume.idempotency.hash.Base64HashGenerator;
 import org.plume.idempotency.hash.HashGenerator;
+import org.plume.idempotency.hash.Sha256HashGenerator;
 
 import java.util.concurrent.Future;
 
@@ -32,7 +32,7 @@ public class InternalEventProducer {
 
     public InternalEventProducer(@NonNull ProducerBootstrap producerBootstrap) {
         this.producerBootstrap = producerBootstrap;
-        this.hashGenerator = new Base64HashGenerator();
+        this.hashGenerator = new Sha256HashGenerator();
 
         setupProducer();
     }

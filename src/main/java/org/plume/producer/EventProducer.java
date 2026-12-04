@@ -11,8 +11,8 @@ import org.apache.kafka.common.header.Header;
 import org.plume.event.Event;
 import org.plume.event.EventFactory;
 import org.plume.idempotency.IdempotencyKeyStore;
-import org.plume.idempotency.hash.Base64HashGenerator;
 import org.plume.idempotency.hash.HashGenerator;
+import org.plume.idempotency.hash.Sha256HashGenerator;
 import org.plume.lifecycle.ShutdownManager;
 
 import java.util.List;
@@ -51,7 +51,7 @@ public class EventProducer {
         this.shutdownManager = shutdownManager;
         this.customProperties = customProperties;
         this.enableIdempotencyCheck = enableIdempotencyCheck;
-        this.hashGenerator = hashGenerator != null ? hashGenerator : new Base64HashGenerator();
+        this.hashGenerator = hashGenerator != null ? hashGenerator : new Sha256HashGenerator();
         this.idempotencyKeyStore = maybeSetIdempotencyStore(idempotencyKeyStore);
         this.dlqTopic = dlqTopic;
 

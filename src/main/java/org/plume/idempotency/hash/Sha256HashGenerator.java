@@ -1,5 +1,6 @@
 package org.plume.idempotency.hash;
 
+import lombok.NoArgsConstructor;
 import org.erdtman.jcs.JsonCanonicalizer;
 import org.plume.event.Event;
 import tools.jackson.core.JacksonException;
@@ -28,6 +29,7 @@ import static org.plume.serialization.Mapper.OBJECT_MAPPER;
  *     <li> Resistant to special characters, weird formats, sort order.
  * </ul>
  */
+@NoArgsConstructor
 public class Sha256HashGenerator implements HashGenerator {
 
     private static final String DIGEST_ALGORITHM = "SHA-256";

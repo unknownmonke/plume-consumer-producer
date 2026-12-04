@@ -12,7 +12,20 @@ import static org.plume.serialization.Mapper.OBJECT_MAPPER;
 
 /**
  * Default hash generator implementation using Base64 encoding.
+ *
+ * <p> This generator should not be used for the following reasons :
+ * <ul>
+ *     <li> Reversible : Exposes payload, including decrypted CSFLE fields.
+ *     <li> Unbounded : Adds to payload size.
+ *     <li> Sensitive to property order : 2 identical payloads could have a different hash.
+ * </ul>
+ *
+ * <p> Instead, the {@link Sha256HashGenerator} implementation produces a canonical invariant SHA-256 hash
+ * that follows RFC-8785.
+ *
+ * <p> Marked as deprecated but kept to be used as example.
  */
+@Deprecated
 @NoArgsConstructor
 public class Base64HashGenerator implements HashGenerator {
 
