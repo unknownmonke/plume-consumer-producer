@@ -1,20 +1,33 @@
 package org.plume.event;
 
+import lombok.NonNull;
 import org.plume.serialization.EventDeserializationException;
 
 import java.time.Instant;
-import java.util.UUID;
+import java.util.Map;
 
 public class EventFactory {
 
-    public static Event buildIgnoreEvent(Event origin, String message) {
+    public static Event buildInitial(@NonNull Object payload,
+                                     @NonNull Source source,
+                                     @NonNull Identity identity,
+                                     Instant timestamp,
+                                     String name,
+                                     Map<String, String> additionalProperties) {
+        return new Event(payload, Type.INITIAL, source, identity, timestamp, name, additionalProperties);
+    }
+
+    /**
+     * Builds a follow-up event for ignored, error or replay events.
+     */
+    public static Event buildFollowup(Event origin, Type type, String name, String message) {
         return new Event(
             message,
-            Type.IGNORED,
+            type,
             origin.metadata().source(),
             origin.metadata().identity(),
-            Exposure.IGNORED,
             Instant.now(),
+            name,
             origin.metadata().additionalProperties(),
             origin
         );
@@ -25,10 +38,9 @@ public class EventFactory {
             new EventDeserializationException(message, e, new String(originalEvent)),
             Type.ERROR,
             new Source("system", "plume"),
-            new Identity("External deserialization error"),
-            Exposure.ERROR,
-            new UUID(8L, 4L).toString(),
+            new Identity("plume"),
             Instant.now(),
+            null,
             null
         );
     }

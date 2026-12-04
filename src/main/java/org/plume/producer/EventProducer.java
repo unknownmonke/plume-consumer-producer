@@ -10,6 +10,7 @@ import org.apache.kafka.clients.producer.RecordMetadata;
 import org.apache.kafka.common.header.Header;
 import org.plume.event.Event;
 import org.plume.event.EventFactory;
+import org.plume.event.Type;
 import org.plume.idempotency.IdempotencyKeyStore;
 import org.plume.idempotency.hash.HashGenerator;
 import org.plume.idempotency.hash.Sha256HashGenerator;
@@ -219,7 +220,10 @@ public class EventProducer {
         String key = originalRecord.key();
         Event event = originalRecord.value();
 
-        Event ignoredEvent = EventFactory.buildIgnoreEvent(event, "Duplicate event detected by producer-side idempotency");
+        Event ignoredEvent = EventFactory.buildFollowup(event,
+            Type.IGNORED,
+            "event-producer-duplicate",
+            "Duplicate event detected by producer-side idempotency");
 
         log.info("(Publishing duplicate to DLQ: key={}, topic={})", key, topic);
         return internalProducer.publish(topic, key, ignoredEvent);

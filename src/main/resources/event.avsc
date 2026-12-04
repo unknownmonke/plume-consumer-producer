@@ -1,36 +1,46 @@
 {
 	"namespace": "org.plume.event",
 	"name": "Event",
-	"doc": "Avro schema for event common structure. Wraps actual payload and defines event metadata.",
+	"doc": "Avro schema for the common event structure. Wraps actual payload and defines event metadata.",
 	"type": "record",
 	"fields": [
 		{
 			"name": "payload",
-			"doc": "Generic payload (JSON or Avro).",
+			"doc": "Event functional content.",
 			"type": "string"
 		},
 		{
 			"name": "metadata",
-			"doc": "Event metadata",
+			"doc": "Technical event metadata.",
 			"type": {
 				"name": "Metadata",
 				"type": "record",
 				"fields": [
 					{
 						"name": "uuid",
+						"doc": "Unique event ID.",
 						"type": "string"
 					},
 					{
 						"name": "correlationId",
+						"doc": "Unique ID for an event sequence. Equals uuid if event in not a follow-up.",
 						"type": "string"
 					},
 					{
 						"name": "parentId",
+						"doc": "Identifier of the parent event, when applicable.",
+						"type": [ "null", "string" ],
+						"default": null
+					},
+					{
+						"name": "name",
+						"doc": "Functional event name in UpperCamelCase.",
 						"type": [ "null", "string" ],
 						"default": null
 					},
 					{
 						"name": "timestamp",
+						"doc": "Event timestamp to RFC-9557 format.",
 						"type": {
 							"type": "long",
 							"logicalType": "timestamp-nanos"
@@ -38,81 +48,63 @@
 					},
 					{
 						"name": "type",
+						"doc": "Technical event type (initial event, replay event, error event...).",
 						"type": {
 							"type": "enum",
 							"name": "Type",
 							"symbols": [
 								"INITIAL",
-								"REPLAY",
-								"ERROR",
-								"ABORT",
-								"IGNORED"
-							]
-						}
-					},
-					{
-						"name": "source",
-						"type": [
-							"null",
-							{
-								"type": "record",
-								"name": "Source",
-								"fields": [
-									{
-										"name": "app",
-										"type": "string"
-									},
-									{
-										"name": "domain",
-										"type": "string"
-									},
-									{
-										"name": "component",
-										"type": [ "null", "string" ],
-										"default": null
-									}
-								]
-							}
-						],
-						"default": null
-					},
-					{
-						"name": "identity",
-						"type": [
-							"null",
-							{
-								"type": "record",
-								"name": "Identity",
-								"fields": [
-									{
-										"name": "identifier",
-										"type": "string"
-									},
-									{
-										"name": "authentication",
-										"type": [ "null", "string" ],
-										"default": null
-									}
-								]
-							}
-						],
-						"default": null
-					},
-					{
-						"name": "exposure",
-						"type": {
-							"type": "enum",
-							"name": "Exposure",
-							"symbols": [
-								"INITIAL",
 								"IGNORED",
 								"ERROR",
+								"ABORT",
 								"REPLAY"
 							]
 						}
 					},
 					{
+						"name": "source",
+						"doc": "Service and component producing the event.",
+						"type": {
+							"type": "record",
+							"name": "Source",
+							"fields": [
+								{
+									"name": "app",
+									"doc": "Identifier of the producing service.",
+									"type": "string"
+								},
+								{
+									"name": "domain",
+									"doc": "Functional domain of the producing service.",
+									"type": "string"
+								},
+								{
+									"name": "component",
+									"doc": "Identifier of the producing component within the service.",
+									"type": [ "null", "string" ],
+									"default": null
+								}
+							]
+						}
+					},
+					{
+						"name": "identity",
+						"type": {
+							"type": "record",
+							"doc": "Identity of the entity triggering the event within the producing service.",
+							"name": "Identity",
+							"fields": [
+								{
+									"name": "identifier",
+									"doc": "Entity technical identifier.",
+									"type": "string"
+								}
+							]
+						}
+					},
+					{
 						"name": "additionalProperties",
+						"doc": "Optional map of params.",
 						"type": [
 							"null",
 							{
@@ -127,7 +119,7 @@
 		},
 		{
 			"name": "origin",
-			"doc": "Original event that triggered this event.",
+			"doc": "Parent event if this event is a follow-up of consumption of a previous event (replay, error...).",
 			"type": [ "null", "Event" ],
 			"default": null
 		}

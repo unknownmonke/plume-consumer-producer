@@ -5,14 +5,12 @@ import java.time.Instant;
 public class TestEventFactory {
 
     public static Event buildTestEvent() {
-        return new Event(
+        return EventFactory.buildInitial(
             "payload",
-            Type.INITIAL,
-            new Source("app", "domain"),
-            new Identity("identity"),
-            Exposure.INITIAL,
-            "1234",
+            new Source("plume-test", "plume"),
+            new Identity("test"),
             Instant.now(),
+            "test-event",
             null);
     }
 }

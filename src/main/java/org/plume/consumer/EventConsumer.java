@@ -14,6 +14,7 @@ import org.plume.consumer.retry.RetriableException;
 import org.plume.consumer.retry.RetryCounter;
 import org.plume.event.Event;
 import org.plume.event.EventFactory;
+import org.plume.event.Type;
 import org.plume.idempotency.IdempotencyKeyStore;
 import org.plume.lifecycle.ShutdownManager;
 import org.plume.lifecycle.StartupManager;
@@ -261,7 +262,10 @@ public class EventConsumer implements Runnable {
         String key = originalRecord.key();
         Event event = originalRecord.value();
 
-        Event ignoredEvent = EventFactory.buildIgnoreEvent(event, "Duplicate event detected by consumer-side idempotency");
+        Event ignoredEvent = EventFactory.buildFollowup(event,
+            Type.IGNORED,
+            "event-consumer-duplicate",
+            "Duplicate event detected by consumer-side idempotency");
 
         log.info("(Publishing duplicate to DLQ: key={}, topic={})", key, topic);
         internalProducer.publish(topic, key, ignoredEvent);

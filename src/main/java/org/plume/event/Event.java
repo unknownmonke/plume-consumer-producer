@@ -11,9 +11,9 @@ import static java.util.UUID.randomUUID;
 /**
  * Common structure for events.
  *
- * <li> Payload : actual data of event.
- * <li> Metadata : metadata of event.
- * <li> Origin : origin event if this event is a child of another event (replay, error...).
+ * <li> Payload : Actual data of event.
+ * <li> Metadata : Metadata of event.
+ * <li> Origin : Parent event if this event is a follow-up of consumption of a previous event (replay, error...).
  */
 public record Event(
     Object payload,
@@ -21,49 +21,48 @@ public record Event(
     Event origin
 ) implements Serializable {
 
-    // Excludes origin of event.
+    // Initial event.
     public Event(@NonNull Object payload,
                  @NonNull Type type,
                  @NonNull Source source,
                  @NonNull Identity identity,
-                 @NonNull Exposure exposure,
-                 String correlationId,
                  Instant timestamp,
-                 Map<?, ?> additionalProperties) {
+                 String name,
+                 Map<String, String> additionalProperties) {
 
-        Metadata metadata = Metadata.with(
-                randomUUID().toString(),
-                correlationId)
+        String uuid = randomUUID().toString();
+
+        Metadata metadata = Metadata.with(uuid, uuid)
+            .name(name)
             .timestamp(timestamp == null ? Instant.now() : timestamp)
             .type(type)
             .source(source)
             .identity(identity)
-            .exposure(exposure)
             .additionalProperties(additionalProperties)
             .build();
 
         this(payload, metadata, null);
     }
 
-    // Includes origin of event.
+    // Follower with origin of event.
     public Event(@NonNull Object payload,
                  @NonNull Type type,
                  @NonNull Source source,
                  @NonNull Identity identity,
-                 @NonNull Exposure exposure,
                  Instant timestamp,
-                 Map<?, ?> additionalProperties,
+                 String name,
+                 Map<String, String> additionalProperties,
                  Event origin) {
 
         Metadata metadata = Metadata.with(
                 randomUUID().toString(),
                 origin.metadata().correlationId())
             .parentId(origin.metadata().uuid())
+            .name(name)
             .timestamp(timestamp == null ? Instant.now() : timestamp)
             .type(type)
             .source(source)
             .identity(identity)
-            .exposure(exposure)
             .additionalProperties(additionalProperties)
             .build();
 
