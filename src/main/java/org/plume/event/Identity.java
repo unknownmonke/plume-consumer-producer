@@ -9,9 +9,11 @@ import java.io.Serializable;
  *
  * <p> Can be :
  *
- * <li> ID of end user triggering the event.
- * <li> Technical user account.
- * <li> Other.
+ * <ul>
+ *     <li> ID of end user triggering the event.
+ *     <li> Technical user account.
+ *     <li> Other.
+ * </ul>
  *
  * <p> Kept as separate class to allow for extension.
  */

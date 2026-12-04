@@ -11,6 +11,7 @@ import static java.util.UUID.randomUUID;
  * Events can be in error or in the replay loop.
  *
  * <p> Categorizes events with a status representing either :
+ *
  * <ul>
  *     <li> The source of error (schema validation, deserialization, processing).
  *     <li> The status within the replay loop (requested / replaying, replay successful, max replays exceeded).

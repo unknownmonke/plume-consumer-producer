@@ -14,6 +14,7 @@ import static org.plume.serialization.Mapper.OBJECT_MAPPER;
  * Default hash generator implementation using Base64 encoding.
  *
  * <p> This generator should not be used for the following reasons :
+ *
  * <ul>
  *     <li> Reversible : Exposes payload, including decrypted CSFLE fields.
  *     <li> Unbounded : Adds to payload size.

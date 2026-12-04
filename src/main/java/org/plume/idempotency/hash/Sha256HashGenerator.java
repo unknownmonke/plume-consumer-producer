@@ -24,10 +24,9 @@ import static org.plume.serialization.Mapper.OBJECT_MAPPER;
  * <p> The canonical JSON is obtained by encapsulating payload's Jackson serialization.
  * <br>
  * Follows the <b>JSON Canonicalization Scheme</b> (<a href="https://www.rfc-editor.org/info/rfc8785/">RFC 8785</a>) :
- * <ul>
- *     <li> Creates a canonical (invariant) representation of the data for hashing and cryptographic consistency.
- *     <li> Resistant to special characters, weird formats, sort order.
- * </ul>
+ *
+ * <li> Creates a canonical (invariant) representation of the data for hashing and cryptographic consistency.
+ * <li> Resistant to special characters, weird formats, sort order.
  */
 @NoArgsConstructor
 public class Sha256HashGenerator implements HashGenerator {
