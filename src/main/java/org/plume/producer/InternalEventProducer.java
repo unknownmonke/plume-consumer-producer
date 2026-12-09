@@ -18,7 +18,7 @@ import java.util.concurrent.Future;
  * <p> Groups common code accessed in both {@code EventProducer} and {@code EventConsumer} in a single class to avoid duplication,
  * with simplified logic (idempotency...).
  *
- * <p> Uses parent security, shutdown hook configuration and hash generator function from producer.
+ * <p> Uses parent security, shutdown hook configuration, schema registry configuration and hash generator function from producer.
  */
 @Slf4j
 public class InternalEventProducer {

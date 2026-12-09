@@ -15,9 +15,9 @@ import java.io.IOException;
 import static org.plume.serialization.SchemaUtils.DATA_INSTANCE;
 
 /**
- * Custom Avro Event serializer class.
+ * Custom {@link Event} serializer class for Avro schemas.
  *
- * <p> Does not rely on {@code KafkaAvroSerializer} and implements its own logic
+ * <p> Does not rely on Confluent's {@link io.confluent.kafka.serializers.KafkaAvroSerializer KafkaAvroSerializer} and implements its own logic
  * as Java record SerDes are not supported natively.
  */
 public class EventAvroSerializer implements Serializer<Event> {
@@ -31,7 +31,7 @@ public class EventAvroSerializer implements Serializer<Event> {
     public byte[] serialize(String topic, Headers headers, Event data) {
         if (data == null) return null;
 
-        Schema schema = SchemaUtils.getEventSchema();
+        Schema schema = SchemaUtils.getAvroSchema();
         GenericDatumWriter<Event> writer = new GenericDatumWriter<>(schema, DATA_INSTANCE);
 
         try (ByteArrayOutputStream out = new ByteArrayOutputStream()) {

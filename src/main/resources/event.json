@@ -1,0 +1,94 @@
+{
+    "$schema": "http://json-schema.org/draft_2019_09/schema#",
+    "title": "Event",
+    "type": "object",
+    "description": "JSON schema for the common event structure. Wraps actual payload and defines event metadata.",
+    "additionalProperties": false,
+    "properties": {
+        "metadata": {
+            "type": "object",
+            "description": "Technical event metadata.",
+            "properties": {
+                "uuid": {
+                    "type": "string",
+                    "description": "Unique event ID."
+                },
+                "correlationId": {
+                    "type": "string",
+                    "description": "Unique ID for an event sequence. Equals uuid if event in not a follow-up."
+                },
+                "parentId": {
+                    "type": [ "null", "string" ],
+                    "description": "Identifier of the parent event, when applicable."
+                },
+                "name": {
+                    "type": [ "null", "string" ],
+                    "pattern": "^[A-Z][a-zA-Z0-9]*$",
+                    "description": "Functional event name in UpperCamelCase."
+                },
+                "timestamp": {
+                    "type": "string",
+                    "format": "date-time",
+                    "description": "Event timestamp to RFC-9557 format."
+                },
+                "type": {
+                    "description": "Technical event type (initial event, replay event, error event...).",
+                    "enum": [
+                        "INITIAL",
+                        "IGNORED",
+                        "ERROR",
+                        "ABORT",
+                        "REPLAY"
+                    ]
+                },
+                "source": {
+                    "type": "object",
+                    "description": "Service and component producing the event.",
+                    "properties": {
+                        "app": {
+                            "type": "string",
+                            "description": "Identifier of the producing service."
+                        },
+                        "domain": {
+                            "type": "string",
+                            "description": "Functional domain of the producing service."
+                        },
+                        "component": {
+                            "type": [ "null", "string" ],
+                            "description": "Identifier of the producing component within the service."
+                        }
+                    }
+                },
+                "identity": {
+                    "type": "object",
+                    "description": "Identity of the entity triggering the event within the producing service.",
+                    "properties": {
+                        "identifier": {
+                            "type": "string",
+                            "description": "Entity technical identifier."
+                        }
+                    }
+                },
+                "additionalProperties": {
+                    "type": [ "null", "object" ],
+                    "description": "Optional map of params.",
+                    "additionalProperties": {
+                        "type": "string"
+                    }
+                }
+            }
+        },
+        "payload": {
+            "type": "object",
+            "description": "Event functional content."
+        },
+        "origin": {
+            "type": [ "null", "object" ],
+            "description": "Parent event if this event is a follow-up of consumption of a previous event (replay, error...)."
+        }
+    },
+    "required": [
+        "metadata",
+        "payload"
+    ]
+}

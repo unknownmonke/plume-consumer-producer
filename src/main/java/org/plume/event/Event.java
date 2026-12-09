@@ -16,8 +16,8 @@ import static java.util.UUID.randomUUID;
  * <li> Origin : Parent event if this event is a follow-up of consumption of a previous event (replay, error...).
  */
 public record Event(
-    Object payload,
-    Metadata metadata,
+    @NonNull Object payload,
+    @NonNull Metadata metadata,
     Event origin
 ) implements Serializable {
 

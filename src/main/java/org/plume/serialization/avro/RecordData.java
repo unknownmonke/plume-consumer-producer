@@ -27,7 +27,7 @@ public class RecordData extends ReflectData {
     @Override
     public Schema getSchema(Type type) {
         if (type.equals(Event.class)) {
-            return SchemaUtils.getEventSchema();
+            return SchemaUtils.getAvroSchema();
         }
         return super.getSchema(type);
     }

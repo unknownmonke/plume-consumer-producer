@@ -7,6 +7,11 @@ import tools.jackson.core.JacksonException;
 
 import static org.plume.serialization.Mapper.OBJECT_MAPPER;
 
+/**
+ * Direct serializer for {@link Event} class.
+ *
+ * <p> Does not rely on any schema and serializes POJO directly to bytes.
+ */
 public class EventSerializer implements Serializer<Event> {
 
     @Override

@@ -6,7 +6,6 @@ import lombok.RequiredArgsConstructor;
 import lombok.ToString;
 import org.plume.security.Security;
 import org.plume.serialization.SchemaRegistryConfig;
-import org.plume.serialization.SchemaType;
 
 import java.util.Properties;
 
@@ -40,14 +39,20 @@ public abstract class AbstractBootstrap {
         properties.put(CLIENT_ID_CONFIG, this.clientId + "-" + randomUUID());
         properties.putAll(security.securityConfig());
 
-        if (schemaRegistryConfig != null && schemaRegistryConfig.schemaType() == SchemaType.AVRO) {
+        if (schemaRegistryConfig != null) {
             // Registry url & auth.
             properties.put(SCHEMA_REGISTRY_URL_CONFIG, schemaRegistryConfig.url());
             properties.put(BASIC_AUTH_CREDENTIALS_SOURCE, "USER_INFO");
             properties.put(USER_INFO_CONFIG, schemaRegistryConfig.getUserInfo());
 
+            // Non-default subject naming strategy.
+            if (schemaRegistryConfig.subjectNameStrategy() != null) {
+                properties.put(VALUE_SUBJECT_NAME_STRATEGY, schemaRegistryConfig.subjectNameStrategy());
+            }
+
             // Schema must be registered at topic creation.
             properties.put(AUTO_REGISTER_SCHEMAS, false);
+            properties.put(LATEST_COMPATIBILITY_STRICT, false);
             properties.put(USE_LATEST_VERSION, true);
         }
         return properties;

@@ -52,6 +52,7 @@ dependencies {
     implementation "org.apache.kafka:kafka-clients:$kafkaVersion"
     implementation "io.confluent:kafka-schema-registry-client:$schemaRegistryVersion"
     implementation "io.confluent:kafka-avro-serializer:$schemaRegistryVersion"
+    implementation "io.confluent:kafka-json-schema-serializer:$schemaRegistryVersion"
 
     // --------- JSON ---------- //
     implementation "tools.jackson.core:jackson-databind:$jacksonVersion"

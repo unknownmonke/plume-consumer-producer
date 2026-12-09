@@ -1,10 +1,12 @@
 package org.plume.integration.common;
 
 import io.confluent.kafka.schemaregistry.ParsedSchema;
+import io.confluent.kafka.schemaregistry.avro.AvroSchemaProvider;
 import io.confluent.kafka.schemaregistry.client.CachedSchemaRegistryClient;
 import io.confluent.kafka.schemaregistry.client.SchemaRegistryClient;
 import io.confluent.kafka.schemaregistry.client.rest.entities.requests.RegisterSchemaResponse;
 import io.confluent.kafka.schemaregistry.client.rest.exceptions.RestClientException;
+import io.confluent.kafka.schemaregistry.json.JsonSchemaProvider;
 import org.apache.kafka.clients.admin.AdminClient;
 import org.apache.kafka.clients.admin.AdminClientConfig;
 import org.apache.kafka.clients.admin.NewTopic;
@@ -15,6 +17,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.plume.event.Event;
 import org.plume.integration.config.TestConsumerProperties;
 import org.plume.integration.config.TestProducerProperties;
+import org.plume.serialization.SchemaType;
 import org.plume.serialization.SchemaUtils;
 import org.testcontainers.containers.GenericContainer;
 import org.testcontainers.containers.Network;
@@ -36,7 +39,8 @@ import static org.plume.integration.config.TestClusterConfig.*;
 public abstract class AbstractIT {
 
     protected static final String TOPIC = "test-topic";
-    protected static final String EVENT_SUBJECT_NAME = TOPIC + "-value";
+    protected static final String EVENT_SUBJECT_NAME_AVRO = TOPIC + "-value-avro";
+    protected static final String EVENT_SUBJECT_NAME_JSON = TOPIC + "-value-json";
     private static final Network NETWORK = Network.newNetwork();
 
     protected KafkaProducer<String, Event> producer;
@@ -81,6 +85,7 @@ public abstract class AbstractIT {
         if (producer != null) producer.close();
         if (consumer != null) consumer.close();
         resetTopics();
+        closeSchemaRegistry();
     }
 
     private void setupClients() {
@@ -102,30 +107,41 @@ public abstract class AbstractIT {
         return "http://localhost:" + SCHEMA_REGISTRY_CONTAINER.getMappedPort(SCHEMA_REGISTRY_PORT);
     }
 
+    // Default constructor only registers Avro schema provider.
     protected void setupSchemaRegistryClient() {
-        this.schemaRegistryClient = new CachedSchemaRegistryClient(getSchemaRegistryUrl(), 10);
+        this.schemaRegistryClient = new CachedSchemaRegistryClient(
+            List.of(getSchemaRegistryUrl()),
+            10,
+            List.of(new AvroSchemaProvider(), new JsonSchemaProvider()),
+            null);
     }
 
-    /**
-     * Registers a client and uploads event schema before tests.
-     */
-    protected RegisterSchemaResponse registerAvroEventSchemaWithResponse() {
+    protected RegisterSchemaResponse registerSchemaWithResponse(SchemaType schemaType, String subject) {
         try {
-            ParsedSchema schema = SchemaUtils.getParsedSchema();
-            return schemaRegistryClient.registerWithResponse(EVENT_SUBJECT_NAME, schema, false);
+            ParsedSchema schema = SchemaUtils.getParsedSchema(schemaType);
+            return schemaRegistryClient.registerWithResponse(subject, schema, false);
 
         } catch (IOException | RestClientException e) {
-            throw new RuntimeException("Error registering Avro Event schema: ", e);
+            throw new RuntimeException("Error registering subject: ", e);
         }
     }
 
-    protected void registerAvroEventSchema() {
+    protected void registerSchema(SchemaType schemaType, String subject) {
         try {
-            ParsedSchema schema = SchemaUtils.getParsedSchema();
-            schemaRegistryClient.register(EVENT_SUBJECT_NAME, schema);
+            ParsedSchema schema = SchemaUtils.getParsedSchema(schemaType);
+            schemaRegistryClient.register(subject, schema);
 
         } catch (IOException | RestClientException e) {
-            throw new RuntimeException("Error registering Avro Event schema: ", e);
+            throw new RuntimeException("Error registering subject: ", e);
+        }
+    }
+
+    protected void closeSchemaRegistry() {
+        try {
+            schemaRegistryClient.close();
+
+        } catch (IOException e) {
+            throw new RuntimeException("Error closing SchemaRegistryClient", e);
         }
     }
 

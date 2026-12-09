@@ -6,10 +6,11 @@ import lombok.ToString;
 import org.apache.kafka.common.serialization.StringDeserializer;
 import org.plume.common.AbstractBootstrap;
 import org.plume.security.Security;
-import org.plume.serialization.avro.EventAvroDeserializer;
 import org.plume.serialization.EventDeserializer;
 import org.plume.serialization.SchemaRegistryConfig;
 import org.plume.serialization.SchemaType;
+import org.plume.serialization.avro.EventAvroDeserializer;
+import org.plume.serialization.json.EventJsonSchemaDeserializer;
 
 import java.util.List;
 import java.util.Properties;
@@ -17,10 +18,13 @@ import java.util.Properties;
 import static org.apache.kafka.clients.consumer.ConsumerConfig.*;
 
 /**
- * Encapsulates required and common configuration for consumers :
+ * Encapsulates required and common configuration for consumers.
+ *
+ * <p> Specific configuration :
  *
  * <li> Group ID.
  * <li> Topics.
+ * <li> SerDes.
  */
 @ToString(callSuper = true)
 @Getter
@@ -48,9 +52,14 @@ public class ConsumerBootstrap extends AbstractBootstrap {
         properties.put(GROUP_ID_CONFIG, this.groupId);
         properties.put(KEY_DESERIALIZER_CLASS_CONFIG, StringDeserializer.class);
 
-        // Only Avro supported for now.
-        if (super.getSchemaRegistryConfig() != null && super.getSchemaRegistryConfig().schemaType() == SchemaType.AVRO) {
-            properties.put(VALUE_DESERIALIZER_CLASS_CONFIG, EventAvroDeserializer.class);
+        if (super.getSchemaRegistryConfig() != null) {
+
+            if (super.getSchemaRegistryConfig().schemaType() == SchemaType.AVRO) {
+                properties.put(VALUE_DESERIALIZER_CLASS_CONFIG, EventAvroDeserializer.class);
+
+            } else if (super.getSchemaRegistryConfig().schemaType() == SchemaType.JSON) {
+                properties.put(VALUE_DESERIALIZER_CLASS_CONFIG, EventJsonSchemaDeserializer.class);
+            }
         } else {
             properties.put(VALUE_DESERIALIZER_CLASS_CONFIG, EventDeserializer.class);
         }

@@ -5,10 +5,11 @@ import lombok.ToString;
 import org.apache.kafka.common.serialization.StringSerializer;
 import org.plume.common.AbstractBootstrap;
 import org.plume.security.Security;
-import org.plume.serialization.avro.EventAvroSerializer;
 import org.plume.serialization.EventSerializer;
 import org.plume.serialization.SchemaRegistryConfig;
 import org.plume.serialization.SchemaType;
+import org.plume.serialization.avro.EventAvroSerializer;
+import org.plume.serialization.json.EventJsonSchemaSerializer;
 
 import java.util.Properties;
 
@@ -18,7 +19,9 @@ import static org.plume.common.Constants.ACKS;
 /**
  * Encapsulates required and common configuration for producers.
  *
- * <p> Just extends {@code AbstractConfig} without adding anything for now.
+ * <p> Specific configuration :
+ *
+ * <li> SerDes.
  */
 @ToString(callSuper = true)
 public class ProducerBootstrap extends AbstractBootstrap {
@@ -39,9 +42,14 @@ public class ProducerBootstrap extends AbstractBootstrap {
         properties.put(KEY_SERIALIZER_CLASS_CONFIG, StringSerializer.class);
         properties.put(ACKS_CONFIG, ACKS);
 
-        // Only Avro supported for now.
-        if (super.getSchemaRegistryConfig() != null && super.getSchemaRegistryConfig().schemaType() == SchemaType.AVRO) {
-            properties.put(VALUE_SERIALIZER_CLASS_CONFIG, EventAvroSerializer.class);
+        if (super.getSchemaRegistryConfig() != null) {
+
+            if (super.getSchemaRegistryConfig().schemaType() == SchemaType.AVRO) {
+                properties.put(VALUE_SERIALIZER_CLASS_CONFIG, EventAvroSerializer.class);
+
+            } else if (super.getSchemaRegistryConfig().schemaType() == SchemaType.JSON) {
+                properties.put(VALUE_SERIALIZER_CLASS_CONFIG, EventJsonSchemaSerializer.class);
+            }
         } else {
             properties.put(VALUE_SERIALIZER_CLASS_CONFIG, EventSerializer.class);
         }

@@ -15,9 +15,9 @@ import java.io.IOException;
 import static org.plume.serialization.SchemaUtils.DATA_INSTANCE;
 
 /**
- * Custom Avro Event deserializer class.
+ * Custom {@link Event} deserializer class for Avro schemas.
  *
- * <p> Does not rely on {@code KafkaAvroDeserializer} and implements its own logic
+ * <p> Does not rely on Confluent's {@link io.confluent.kafka.serializers.KafkaAvroDeserializer KafkaAvroDeserializer} and implements its own logic
  * as Java record SerDes are not supported natively.
  */
 @Slf4j
@@ -30,7 +30,7 @@ public class EventAvroDeserializer implements Deserializer<Event> {
 
     @Override
     public Event deserialize(String topic, Headers headers, byte[] data) {
-        Schema schema = SchemaUtils.getEventSchema();
+        Schema schema = SchemaUtils.getAvroSchema();
         BinaryDecoder decoder = DecoderFactory.get().binaryDecoder(data, null);
         RecordDatumReader<Event> reader = new RecordDatumReader<>(schema, DATA_INSTANCE);
 

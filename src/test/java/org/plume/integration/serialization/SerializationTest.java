@@ -1,10 +1,10 @@
 package org.plume.integration.serialization;
 
-import io.confluent.kafka.serializers.subject.TopicNameStrategy;
-import org.apache.kafka.clients.consumer.ConsumerConfig;
 import org.apache.kafka.clients.producer.RecordMetadata;
 import org.awaitility.Awaitility;
-import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.EnumSource;
 import org.plume.consumer.ConsumerBootstrap;
 import org.plume.consumer.EventConsumer;
 import org.plume.event.Event;
@@ -23,7 +23,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.concurrent.ExecutionException;
 
-import static io.confluent.kafka.serializers.AbstractKafkaSchemaSerDeConfig.VALUE_SUBJECT_NAME_STRATEGY;
+import static org.apache.kafka.clients.consumer.ConsumerConfig.AUTO_OFFSET_RESET_CONFIG;
 import static org.assertj.core.api.AssertionsForClassTypes.assertThat;
 import static org.plume.common.Constants.getOrInferDlqTopic;
 import static org.plume.event.TestEventFactory.buildTestEvent;
@@ -33,20 +33,20 @@ import static org.plume.event.TestEventFactory.buildTestEvent;
  */
 public class SerializationTest extends AbstractIT {
 
-    @Test
-    void producer_and_consumer_should_validate_schema() throws ExecutionException, InterruptedException {
+    @BeforeEach
+    void setup() {
+        registerSchema(SchemaType.AVRO, EVENT_SUBJECT_NAME_AVRO);
+        registerSchema(SchemaType.JSON, EVENT_SUBJECT_NAME_JSON);
+    }
+
+    @ParameterizedTest
+    @EnumSource(SchemaType.class)
+    void producer_and_consumer_should_validate_schema(SchemaType type) throws ExecutionException, InterruptedException {
         List<Event> values = new ArrayList<>();
         Event event = buildTestEvent();
 
-        // Registers schema beforehand.
-        registerAvroEventSchema();
-
         SchemaRegistryConfig schemaRegistryConfig = new SchemaRegistryConfig(
-            getSchemaRegistryUrl(),
-            "user",
-            "pwd",
-            SchemaType.AVRO
-        );
+            getSchemaRegistryUrl(), "user", "pwd", type, TopicSchemaTypeNameStrategy.class.getName());
 
         // Creates producer with schema validation.
         ProducerBootstrap producerBootstrap = ProducerBootstrap.with(
@@ -56,9 +56,7 @@ public class SerializationTest extends AbstractIT {
             .withSchemaValidation(schemaRegistryConfig)
             .build();
 
-        EventProducer eventProducer = EventProducer.with(producerBootstrap)
-            .customProperties(Map.of(VALUE_SUBJECT_NAME_STRATEGY, TopicNameStrategy.class.getName()))
-            .build();
+        EventProducer eventProducer = EventProducer.with(producerBootstrap).build();
 
         // Creates consumer with schema validation.
         ConsumerBootstrap consumerBootstrap = ConsumerBootstrap.with(
@@ -73,7 +71,7 @@ public class SerializationTest extends AbstractIT {
         EventConsumer eventConsumer = EventConsumer.with(
                 consumerBootstrap,
                 (_, value) -> values.add(value))
-            .customProperties(Map.of(ConsumerConfig.AUTO_OFFSET_RESET_CONFIG, "earliest"))
+            .customProperties(Map.of(AUTO_OFFSET_RESET_CONFIG, "earliest"))
             .build();
 
         eventConsumer.run();
@@ -98,23 +96,20 @@ public class SerializationTest extends AbstractIT {
             });
     }
 
-    @Test
-    void internal_events_should_be_serialized() throws ExecutionException, InterruptedException {
+    @ParameterizedTest
+    @EnumSource(SchemaType.class)
+    void internal_events_should_be_serialized(SchemaType type) throws ExecutionException, InterruptedException {
         List<Event> values = new ArrayList<>();
         Event event = buildTestEvent();
 
         String dlqTopic = getOrInferDlqTopic(null, TOPIC);
         createTopic(dlqTopic, 1, (short) 1);
 
-        // Registers schema beforehand.
-        registerAvroEventSchema();
+        // Registers dlq subject.
+        registerSchema(type, dlqTopic + "-value-" + type.name().toLowerCase());
 
         SchemaRegistryConfig schemaRegistryConfig = new SchemaRegistryConfig(
-            getSchemaRegistryUrl(),
-            "user",
-            "pwd",
-            SchemaType.AVRO
-        );
+            getSchemaRegistryUrl(), "user", "pwd", type,TopicSchemaTypeNameStrategy.class.getName());
 
         // Creates producer with schema validation and DLQ.
         ProducerBootstrap producerBootstrap = ProducerBootstrap.with(
@@ -128,7 +123,6 @@ public class SerializationTest extends AbstractIT {
             .enableIdempotencyCheck()
             .idempotencyKeyStore(new InMemoryIdempotencyKeyStore())
             .dlqTopic(dlqTopic)
-            .customProperties(Map.of(VALUE_SUBJECT_NAME_STRATEGY, TopicNameStrategy.class.getName()))
             .build();
 
         // Creates consumer with schema validation for DQL topic.
@@ -144,7 +138,7 @@ public class SerializationTest extends AbstractIT {
         EventConsumer eventConsumer = EventConsumer.with(
                 consumerBootstrap,
                 (_, value) -> values.add(value))
-            .customProperties(Map.of(ConsumerConfig.AUTO_OFFSET_RESET_CONFIG, "earliest"))
+            .customProperties(Map.of(AUTO_OFFSET_RESET_CONFIG, "earliest"))
             .build();
 
         eventConsumer.run();

@@ -8,6 +8,11 @@ import tools.jackson.core.JacksonException;
 
 import static org.plume.serialization.Mapper.OBJECT_MAPPER;
 
+/**
+ * Direct deserializer for {@link Event} class.
+ *
+ * <p> Does not rely on any schema and attempts to deserialize bytes directly into POJO.
+ */
 @Slf4j
 public class EventDeserializer implements Deserializer<Event> {
 

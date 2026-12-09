@@ -5,19 +5,39 @@ import io.confluent.kafka.schemaregistry.client.rest.entities.requests.RegisterS
 import io.confluent.kafka.schemaregistry.client.rest.exceptions.RestClientException;
 import org.apache.kafka.clients.consumer.ConsumerRecords;
 import org.apache.kafka.clients.producer.ProducerRecord;
+import org.jspecify.annotations.NonNull;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtensionContext;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.Arguments;
+import org.junit.jupiter.params.provider.ArgumentsProvider;
+import org.junit.jupiter.params.provider.ArgumentsSource;
+import org.junit.jupiter.params.support.ParameterDeclarations;
 import org.plume.event.Event;
+import org.plume.serialization.SchemaType;
 
 import java.io.IOException;
 import java.time.Duration;
 import java.util.Collections;
 import java.util.Set;
 import java.util.concurrent.ExecutionException;
+import java.util.stream.Stream;
 
 import static org.assertj.core.api.AssertionsForClassTypes.assertThat;
 import static org.plume.event.TestEventFactory.buildTestEvent;
 
 public class SetupHealthTest extends AbstractIT {
+
+    protected static class SchemaArgumentsProvider implements ArgumentsProvider {
+        @Override
+        public @NonNull Stream<? extends Arguments> provideArguments(@NonNull ParameterDeclarations parameterDeclarations,
+                                                                     @NonNull ExtensionContext context) {
+            return Stream.of(
+                Arguments.of(SchemaType.AVRO, EVENT_SUBJECT_NAME_AVRO),
+                Arguments.of(SchemaType.JSON, EVENT_SUBJECT_NAME_JSON)
+            );
+        }
+    }
 
     @Test
     void should_init_cluster() throws ExecutionException, InterruptedException {
@@ -44,16 +64,14 @@ public class SetupHealthTest extends AbstractIT {
         assert SCHEMA_REGISTRY_CONTAINER.isRunning();
     }
 
-    @Test
-    void should_register_schema() {
-        try {
-            RegisterSchemaResponse response = registerAvroEventSchemaWithResponse();
-            ParsedSchema parsedSchema = schemaRegistryClient.getSchemaBySubjectAndId(EVENT_SUBJECT_NAME, response.getId());
+    @ParameterizedTest
+    @ArgumentsSource(SchemaArgumentsProvider.class)
+    void should_register_schema(SchemaType type, String subject) throws IOException, RestClientException {
 
-            assertThat(parsedSchema).isNotNull();
+        RegisterSchemaResponse response = registerSchemaWithResponse(type, subject);
+        ParsedSchema parsedSchema = schemaRegistryClient.getSchemaBySubjectAndId(subject, response.getId());
 
-        } catch (IOException | RestClientException e) {
-            throw new RuntimeException("Error registering Avro Event schema: ", e);
-        }
+        assertThat(parsedSchema).isNotNull();
+        assertThat(parsedSchema.schemaType()).isEqualTo(type.name());
     }
 }
