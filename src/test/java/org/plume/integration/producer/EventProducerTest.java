@@ -21,7 +21,7 @@ import static org.plume.event.TestEventFactory.buildTestEvent;
 public class EventProducerTest extends AbstractIT {
 
     @Test
-    void producer_should_publish_event() throws ExecutionException, InterruptedException {
+    void should_publish_event() throws ExecutionException, InterruptedException {
 
         ProducerBootstrap producerBootstrap = ProducerBootstrap.with(
                 KAFKA_CONTAINER.getBootstrapServers(),
@@ -40,7 +40,7 @@ public class EventProducerTest extends AbstractIT {
     }
 
     @Test
-    void producer_should_handle_duplicates() throws ExecutionException, InterruptedException {
+    void should_handle_duplicates() throws ExecutionException, InterruptedException {
 
         // Creates event, producer and DLQ topic.
         ProducerBootstrap producerBootstrap = ProducerBootstrap.with(

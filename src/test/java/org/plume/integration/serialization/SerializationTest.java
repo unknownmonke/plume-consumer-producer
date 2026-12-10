@@ -41,7 +41,7 @@ public class SerializationTest extends AbstractIT {
 
     @ParameterizedTest
     @EnumSource(SchemaType.class)
-    void producer_and_consumer_should_validate_schema(SchemaType type) throws ExecutionException, InterruptedException {
+    void producers_and_consumers_should_validate_schema(SchemaType type) throws ExecutionException, InterruptedException {
         List<Event> values = new ArrayList<>();
         Event event = buildTestEvent();
 

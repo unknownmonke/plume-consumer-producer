@@ -36,7 +36,7 @@ public class EventConsumerTest extends AbstractIT {
 
 
     @Test
-    void consumer_should_process_events() throws ExecutionException, InterruptedException {
+    void should_process_events() throws ExecutionException, InterruptedException {
 
         List<Event> values = new ArrayList<>();
 
@@ -69,7 +69,7 @@ public class EventConsumerTest extends AbstractIT {
     }
 
     @Test
-    void consumer_should_handle_duplicates() {
+    void should_handle_duplicates() {
         List<Event> values = new ArrayList<>();
 
         // Creates event, producer, consumer and DLQ topic.
@@ -131,7 +131,7 @@ public class EventConsumerTest extends AbstractIT {
     }
 
     @Test
-    void consumer_should_handle_deserialization_errors() throws ExecutionException, InterruptedException {
+    void should_handle_deserialization_errors() throws ExecutionException, InterruptedException {
 
         List<Event> values = new ArrayList<>();
         List<String> callback = new ArrayList<>();
@@ -196,7 +196,7 @@ public class EventConsumerTest extends AbstractIT {
     }
 
     @Test
-    void consumer_should_retry_processing_and_success() throws ExecutionException, InterruptedException {
+    void should_retry_processing_and_success() throws ExecutionException, InterruptedException {
         List<Event> values = new ArrayList<>();
         flakyHandler.failTimes(2);
 
@@ -233,7 +233,7 @@ public class EventConsumerTest extends AbstractIT {
     }
 
     @Test
-    void consumer_should_retry_processing_and_fail_on_max_retries() throws ExecutionException, InterruptedException {
+    void should_retry_processing_and_fail_on_max_retries() throws ExecutionException, InterruptedException {
         List<Event> values = new ArrayList<>();
         flakyHandler.failTimes(4);
 
