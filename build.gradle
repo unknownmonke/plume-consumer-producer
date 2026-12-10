@@ -26,12 +26,6 @@ repositories {
     }
 }
 
-configurations {
-    mockitoAgent {
-        transitive = false
-    }
-}
-
 // ------- Versions ------- //
 
 def kafkaVersion = '4.2.0'
@@ -41,7 +35,6 @@ def slf4jVersion = '2.0.17'
 def log4j2Version = '2.25.2'
 def junitVersion = '6.0.0'
 def assertjVersion = '3.27.7'
-def mockitoVersion = '5.23.0'
 def testcontainersVersion = '2.0.5'
 def awaitilityVersion = '4.3.0'
 
@@ -71,20 +64,14 @@ dependencies {
 
     testImplementation "org.assertj:assertj-core:$assertjVersion"
 
-    testImplementation "org.mockito:mockito-junit-jupiter:$mockitoVersion"
-    mockitoAgent "org.mockito:mockito-core:$mockitoVersion"
-
     // --- Integration testing --- //
     testImplementation "org.testcontainers:testcontainers-kafka:$testcontainersVersion"
     testImplementation "org.testcontainers:testcontainers-junit-jupiter:$testcontainersVersion"
-
-    testImplementation "org.apache.kafka:kafka-clients:$kafkaVersion"
 
     testImplementation "org.awaitility:awaitility:$awaitilityVersion"
 }
 
 test {
     useJUnitPlatform()
-    jvmArgs "-javaagent:${configurations.mockitoAgent.asPath}"
     failFast = true
 }
