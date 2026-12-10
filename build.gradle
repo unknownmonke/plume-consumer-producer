@@ -86,4 +86,5 @@ dependencies {
 test {
     useJUnitPlatform()
     jvmArgs "-javaagent:${configurations.mockitoAgent.asPath}"
+    failFast = true
 }
