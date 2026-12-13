@@ -8,6 +8,10 @@ import java.util.Map;
 
 public class EventFactory {
 
+    private static final Source source = new Source("plume", "plume-consumer-producer", "plume-internal-producer");
+    private static final Identity identity = new Identity("plume-internal");
+
+
     public static Event buildInitial(@NonNull Object payload,
                                      @NonNull Source source,
                                      @NonNull Identity identity,
@@ -20,12 +24,12 @@ public class EventFactory {
     /**
      * Builds a follow-up event for ignored, error or replay events.
      */
-    public static Event buildFollowup(Event origin, Type type, String name, String message) {
+    public static Event buildFollowup(Object payload, Type type, String name, Event origin) {
         return new Event(
-            message,
+            payload,
             type,
-            origin.metadata().source(),
-            origin.metadata().identity(),
+            source,
+            identity,
             Instant.now(),
             name,
             origin.metadata().additionalProperties(),
@@ -33,14 +37,14 @@ public class EventFactory {
         );
     }
 
-    public static Event buildErrorEvent(String message, Exception e, byte[] originalEvent) {
+    public static Event buildDeserializationError(String message, Exception e, byte[] originalEvent) {
         return new Event(
             new EventDeserializationException(message, e, new String(originalEvent)),
             Type.ERROR,
-            new Source("system", "plume"),
-            new Identity("plume"),
+            source,
+            identity,
             Instant.now(),
-            null,
+            "event-consumer-deserialization-error",
             null
         );
     }

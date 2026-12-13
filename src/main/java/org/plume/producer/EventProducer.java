@@ -173,7 +173,7 @@ public class EventProducer {
     private Future<RecordMetadata> publishAndMaybeHandleDuplicate(ProducerRecord<String, Event> producerRecord, Callback callback) {
         if (enableIdempotencyCheck) {
             if (isDuplicate(producerRecord)) {
-                return publishToDlq(producerRecord);
+                return publishDlqEvent(producerRecord);
             }
         }
         return publishRecord(producerRecord, callback);
@@ -215,18 +215,20 @@ public class EventProducer {
         return false;
     }
 
-    private Future<RecordMetadata> publishToDlq(ProducerRecord<String, Event> originalRecord) {
-        String topic = getOrInferDlqTopic(dlqTopic, originalRecord.topic());
+    private Future<RecordMetadata> publishDlqEvent(ProducerRecord<String, Event> originalRecord) {
+        String destination = getOrInferDlqTopic(dlqTopic, originalRecord.topic());
         String key = originalRecord.key();
         Event event = originalRecord.value();
 
-        Event ignoredEvent = EventFactory.buildFollowup(event,
-            Type.IGNORED,
+        Event dlqEvent = EventFactory.buildFollowup(
+            "Duplicate event detected by producer-side idempotency",
+            Type.DUPLICATE,
             "event-producer-duplicate",
-            "Duplicate event detected by producer-side idempotency");
+            event
+        );
 
-        log.info("(Publishing duplicate to DLQ: key={}, topic={})", key, topic);
-        return internalProducer.publish(topic, key, ignoredEvent);
+        log.info("(Publishing DUPLICATE event to DLQ: key={}, topic={})", key, destination);
+        return internalProducer.publish(destination, key, dlqEvent);
     }
 
     /* ------------------------------------------------------------------------ */

@@ -24,7 +24,7 @@ public class EventDeserializer implements Deserializer<Event> {
         } catch (JacksonException e) {
             log.error("Event deserialization failed for topic: {} - {}", topic, e.getMessage());
 
-            return EventFactory.buildErrorEvent(
+            return EventFactory.buildDeserializationError(
                 String.format("Event deserialization failure: %s", e.getMessage()), e, data);
         }
     }

@@ -1,6 +1,7 @@
 package org.plume.integration.consumer;
 
 import org.apache.kafka.clients.consumer.ConsumerConfig;
+import org.apache.kafka.clients.consumer.ConsumerRecord;
 import org.apache.kafka.clients.consumer.ConsumerRecords;
 import org.apache.kafka.clients.producer.KafkaProducer;
 import org.apache.kafka.clients.producer.ProducerConfig;
@@ -10,7 +11,9 @@ import org.awaitility.Awaitility;
 import org.junit.jupiter.api.Test;
 import org.plume.consumer.ConsumerBootstrap;
 import org.plume.consumer.EventConsumer;
+import org.plume.consumer.processing.EventIgnoredException;
 import org.plume.event.Event;
+import org.plume.event.Type;
 import org.plume.idempotency.InMemoryIdempotencyKeyStore;
 import org.plume.integration.common.AbstractIT;
 import org.plume.integration.config.TestProducerProperties;
@@ -37,9 +40,9 @@ public class EventConsumerTest extends AbstractIT {
 
     @Test
     void should_process_events() throws ExecutionException, InterruptedException {
-
         List<Event> values = new ArrayList<>();
 
+        // Creates consumer.
         ConsumerBootstrap consumerBootstrap = ConsumerBootstrap.with(
                 KAFKA_CONTAINER.getBootstrapServers(),
                 "client-consumer",
@@ -72,23 +75,23 @@ public class EventConsumerTest extends AbstractIT {
     void should_handle_duplicates() {
         List<Event> values = new ArrayList<>();
 
-        // Creates event, producer, consumer and DLQ topic.
+        // Event must be created once to share the same timestamp.
+        Event event = buildTestEvent();
+
+        String dlqTopic = getOrInferDlqTopic(null, TOPIC);
+        createTopic(dlqTopic, 1, (short) 1);
+
+        // Creates producer.
         ProducerBootstrap producerBootstrap = ProducerBootstrap.with(
                 KAFKA_CONTAINER.getBootstrapServers(),
                 "client-producer",
                 new PlainTextSecurity())
             .build();
 
-        String dlqTopic = getOrInferDlqTopic(null, TOPIC);
-
-        // Event must be created once to share the same timestamp.
-        Event event = buildTestEvent();
-
-        createTopic(dlqTopic, 1, (short) 1);
-
-        // Uses an EventProducer to produce with correct headers.
+        // Uses an EventProducer to produce with correct headers (idempotency key...).
         EventProducer eventProducer = EventProducer.with(producerBootstrap).build();
 
+        // Creates consumer.
         ConsumerBootstrap consumerBootstrap = ConsumerBootstrap.with(
                 KAFKA_CONTAINER.getBootstrapServers(),
                 "client-consumer",
@@ -124,7 +127,75 @@ public class EventConsumerTest extends AbstractIT {
                 assertThat(values.size()).isEqualTo(1);
 
                 ConsumerRecords<String, Event> records = consumer.poll(Duration.ofSeconds(5));
-                assertThat(records.records(dlqTopic).iterator().hasNext()).isTrue();
+                ConsumerRecord<String, Event> record = records.records(dlqTopic).iterator().next();
+
+                assertThat(record).isNotNull();
+                assertThat(record.value().payload()).isEqualTo("Duplicate event detected by consumer-side idempotency");
+                assertThat(record.value().metadata().type()).isEqualTo(Type.DUPLICATE);
+                assertThat(record.value().metadata().name()).isEqualTo("event-consumer-duplicate");
+
+                eventConsumer.stop(); // Closes polling thread.
+            });
+    }
+
+    @Test
+    void should_send_ignored_events_to_dlq() {
+        List<Event> values = new ArrayList<>();
+
+        Event event = buildTestEvent();
+
+        String dlqTopic = getOrInferDlqTopic(null, TOPIC);
+        createTopic(dlqTopic, 1, (short) 1);
+
+        // Creates producer.
+        ProducerBootstrap producerBootstrap = ProducerBootstrap.with(
+                KAFKA_CONTAINER.getBootstrapServers(),
+                "client-producer",
+                new PlainTextSecurity())
+            .build();
+
+        // Uses an EventProducer to produce with correct headers (idempotency key...).
+        EventProducer eventProducer = EventProducer.with(producerBootstrap).build();
+
+        // Creates consumer.
+        ConsumerBootstrap consumerBootstrap = ConsumerBootstrap.with(
+                KAFKA_CONTAINER.getBootstrapServers(),
+                "client-consumer",
+                new PlainTextSecurity(),
+                "test-eventconsumer-group")
+            .forTopic(TOPIC)
+            .build();
+
+        EventConsumer eventConsumer = EventConsumer.with(
+                consumerBootstrap,
+                (_, _) -> { throw new EventIgnoredException("Event ignored"); })
+            .customProperties(Map.of(ConsumerConfig.AUTO_OFFSET_RESET_CONFIG, "earliest"))
+            .enableIdempotencyCheck()
+            .idempotencyKeyStore(new InMemoryIdempotencyKeyStore())
+            .dlqTopic(dlqTopic)
+            .build();
+
+        // Subscribes to DLQ topic.
+        consumer.subscribe(List.of(dlqTopic));
+
+        eventProducer.publish(TOPIC, "key", event);
+        eventConsumer.run();
+
+        // Asserts duplicate has been consumed and published to DLQ.
+        Awaitility
+            .await()
+            .atMost(Duration.ofSeconds(15))
+            .pollInterval(Duration.ofSeconds(2))
+            .untilAsserted(() -> {
+                assertThat(values.size()).isEqualTo(0);
+
+                ConsumerRecords<String, Event> records = consumer.poll(Duration.ofSeconds(5));
+                ConsumerRecord<String, Event> record = records.records(dlqTopic).iterator().next();
+
+                assertThat(record).isNotNull();
+                assertThat(record.value().payload()).isEqualTo("Event ignored by consumer");
+                assertThat(record.value().metadata().type()).isEqualTo(Type.IGNORED);
+                assertThat(record.value().metadata().name()).isEqualTo("event-consumer-ignored");
 
                 eventConsumer.stop(); // Closes polling thread.
             });
@@ -150,6 +221,7 @@ public class EventConsumerTest extends AbstractIT {
         String errorTopic = getOrInferErrorTopic(null, TOPIC);
         createTopic(errorTopic, 1, (short) 1);
 
+        // Creates consumer.
         ConsumerBootstrap consumerBootstrap = ConsumerBootstrap.with(
                 KAFKA_CONTAINER.getBootstrapServers(),
                 "client-consumer",
@@ -184,12 +256,66 @@ public class EventConsumerTest extends AbstractIT {
                 assertThat(values.size()).isEqualTo(0);
 
                 ConsumerRecords<String, Event> records = consumer.poll(Duration.ofSeconds(5));
+                ConsumerRecord<String, Event> record = records.records(errorTopic).iterator().next();
 
                 // Asserts an event has been published to error topic.
-                assertThat(records.records(errorTopic).iterator().hasNext()).isTrue();
+                assertThat(record).isNotNull();
+                assertThat(record.value().metadata().type()).isEqualTo(Type.ERROR);
+                assertThat(record.value().metadata().name()).isEqualTo("event-consumer-deserialization-error");
 
                 // Asserts error callback has run.
                 assertThat(callback.size()).isEqualTo(1);
+
+                eventConsumer.stop(); // Closes polling thread.
+            });
+    }
+
+    @Test
+    void should_handle_other_processing_errors() throws ExecutionException, InterruptedException {
+        List<Event> values = new ArrayList<>();
+
+        String errorTopic = getOrInferErrorTopic(null, TOPIC);
+        createTopic(errorTopic, 1, (short) 1);
+
+        // Creates consumer.
+        ConsumerBootstrap consumerBootstrap = ConsumerBootstrap.with(
+                KAFKA_CONTAINER.getBootstrapServers(),
+                "client-consumer",
+                new PlainTextSecurity(),
+                "test-eventconsumer-group")
+            .forTopic(TOPIC)
+            .build();
+
+        EventConsumer eventConsumer = EventConsumer.with(
+                consumerBootstrap,
+                (_, _) -> { throw new RuntimeException("Processing error"); })
+            .customProperties(Map.of(ConsumerConfig.AUTO_OFFSET_RESET_CONFIG, "earliest"))
+            .errorTopic(errorTopic)
+            .build();
+
+        // Subscribes to error topic.
+        consumer.subscribe(List.of(errorTopic));
+
+        producer.send(new ProducerRecord<>(TOPIC, "key", buildTestEvent())).get();
+
+        eventConsumer.run();
+
+        // Asserts duplicate has been consumed and published to DLQ.
+        Awaitility
+            .await()
+            .atMost(Duration.ofSeconds(15))
+            .pollInterval(Duration.ofSeconds(2))
+            .untilAsserted(() -> {
+                // No event received on initial topic.
+                assertThat(values.size()).isEqualTo(0);
+
+                ConsumerRecords<String, Event> records = consumer.poll(Duration.ofSeconds(5));
+                ConsumerRecord<String, Event> record = records.records(errorTopic).iterator().next();
+
+                // Asserts an event has been published to error topic.
+                assertThat(record).isNotNull();
+                assertThat(record.value().metadata().type()).isEqualTo(Type.ERROR);
+                assertThat(record.value().metadata().name()).isEqualTo("event-consumer-processing-error");
 
                 eventConsumer.stop(); // Closes polling thread.
             });
@@ -237,6 +363,9 @@ public class EventConsumerTest extends AbstractIT {
         List<Event> values = new ArrayList<>();
         flakyHandler.failTimes(4);
 
+        String errorTopic = getOrInferErrorTopic(null, TOPIC);
+        createTopic(errorTopic, 1, (short) 1);
+
         // Default max retries value.
         ConsumerBootstrap consumerBootstrap = ConsumerBootstrap.with(
                 KAFKA_CONTAINER.getBootstrapServers(),
@@ -251,7 +380,11 @@ public class EventConsumerTest extends AbstractIT {
                 flakyHandler)
             .maxRetriesPerMessage(4)
             .customProperties(Map.of(ConsumerConfig.AUTO_OFFSET_RESET_CONFIG, "earliest"))
+            .errorTopic(errorTopic)
             .build();
+
+        // Subscribes to error topic.
+        consumer.subscribe(List.of(errorTopic));
 
         producer.send(new ProducerRecord<>(TOPIC, "key", buildTestEvent())).get();
 
@@ -266,6 +399,15 @@ public class EventConsumerTest extends AbstractIT {
                 assertThat(values.isEmpty()).isTrue();
                 assertThat(flakyHandler.getInvocations()).isEqualTo(4);
                 assertThat(flakyHandler.getSuccesses()).isZero();
+
+                // Asserts that event has been published to error topic.
+                ConsumerRecords<String, Event> records = consumer.poll(Duration.ofSeconds(5));
+                ConsumerRecord<String, Event> record = records.records(errorTopic).iterator().next();
+
+                assertThat(record).isNotNull();
+                assertThat(record.value().metadata().type()).isEqualTo(Type.ERROR);
+                assertThat(record.value().metadata().name()).isEqualTo("event-consumer-max-retries-exceeded");
+
                 eventConsumer.stop(); // Closes polling thread.
             });
     }

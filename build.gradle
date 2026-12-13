@@ -73,5 +73,5 @@ dependencies {
 
 test {
     useJUnitPlatform()
-    failFast = true
+    failFast = false
 }

@@ -9,6 +9,7 @@ import org.apache.kafka.clients.consumer.KafkaConsumer;
 import org.apache.kafka.common.errors.WakeupException;
 import org.apache.kafka.common.header.Headers;
 import org.plume.consumer.processing.ErrorOnFallback;
+import org.plume.consumer.processing.EventIgnoredException;
 import org.plume.consumer.retry.MaxRetriesExceededException;
 import org.plume.consumer.retry.RetriableException;
 import org.plume.consumer.retry.RetryCounter;
@@ -199,12 +200,13 @@ public class EventConsumer implements Runnable {
     private void maybeProcessRecord(ConsumerRecord<String, Event> consumerRecord) {
 
         if (consumerRecord.value().payload() instanceof EventDeserializationException) {
-            handleDeserializationException(consumerRecord);
+            publishErrorEvent(consumerRecord);
+            maybeApplyErrorCallback(consumerRecord);
             return;
         }
         if (enableIdempotencyCheck) {
             if (isDuplicate(consumerRecord)) {
-                publishToDlq(consumerRecord);
+                publishDlqEvent(consumerRecord, Type.DUPLICATE);
                 return;
             }
         }
@@ -213,7 +215,7 @@ public class EventConsumer implements Runnable {
 
     private void processRecordWithRetries(ConsumerRecord<String, Event> consumerRecord) {
         try {
-            while(true) {
+            while(true) { // This loop should never throw.
                 try {
                     consumerFunction
                         .andThen(onSuccess(consumerRecord))
@@ -226,9 +228,22 @@ public class EventConsumer implements Runnable {
                     retryCounter.increment(consumerRecord);
 
                     if (!retryCounter.canRetry(consumerRecord)) {
-                        throw new MaxRetriesExceededException(
-                            "Max retries exceeded (" + maxRetriesPerMessage + ") for key: " + consumerRecord.key());
+                        publishErrorEvent(
+                            new MaxRetriesExceededException(
+                                "Max retries exceeded (" + maxRetriesPerMessage + ") for key: " + consumerRecord.key()),
+                            "event-consumer-max-retries-exceeded",
+                            consumerRecord);
+                        break;
                     }
+                } catch (EventIgnoredException e) {
+                    log.debug("Ignored event for key {{}}: {}", consumerRecord.key(), e.getMessage());
+                    publishDlqEvent(consumerRecord, Type.IGNORED);
+                    break;
+
+                } catch (Exception e) {
+                    log.error("Unrecoverable error while processing record for key {{}}: {}", consumerRecord.key(), e.getMessage(), e);
+                    publishErrorEvent(e, "event-consumer-processing-error", consumerRecord);
+                    break;
                 }
             }
         } finally {
@@ -257,29 +272,50 @@ public class EventConsumer implements Runnable {
         return false;
     }
 
-    private void publishToDlq(ConsumerRecord<String, Event> originalRecord) {
-        String topic = getOrInferDlqTopic(dlqTopic, originalRecord.topic());
+    /**
+     * Publishes duplicate or ignored events to DLQ.
+     */
+    private void publishDlqEvent(ConsumerRecord<String, Event> originalRecord, Type type) {
+        String destination = getOrInferDlqTopic(dlqTopic, originalRecord.topic());
         String key = originalRecord.key();
         Event event = originalRecord.value();
 
-        Event ignoredEvent = EventFactory.buildFollowup(event,
-            Type.IGNORED,
-            "event-consumer-duplicate",
-            "Duplicate event detected by consumer-side idempotency");
+        String name, reason;
 
-        log.info("(Publishing duplicate to DLQ: key={}, topic={})", key, topic);
-        internalProducer.publish(topic, key, ignoredEvent);
+        reason = switch (type) {
+            case DUPLICATE -> {
+                name = "event-consumer-duplicate";
+                yield "Duplicate event detected by consumer-side idempotency";
+            }
+            case IGNORED -> {
+                name = "event-consumer-ignored";
+                yield "Event ignored by consumer";
+            }
+            default -> throw new IllegalArgumentException("Unsupported type: " + type);
+        };
+
+        Event dlqEvent = EventFactory.buildFollowup(reason, type, name, event);
+
+        log.info("(Publishing {} event to DLQ: key={}, topic={})", type.name(), key, destination);
+        internalProducer.publish(destination, key, dlqEvent);
     }
 
     /* ------------------------------------------------------------------------ */
 
-    private void handleDeserializationException(ConsumerRecord<String, Event> consumerRecord) {
-        String topic = getOrInferErrorTopic(errorTopic, consumerRecord.topic());
+    private void publishErrorEvent(Object payload, String name, ConsumerRecord<String, Event> consumerRecord) {
+        Event errorEvent = EventFactory.buildFollowup(payload, Type.ERROR, name, consumerRecord.value());
+        publishErrorEvent(consumerRecord.key(), errorEvent, consumerRecord.topic());
+    }
 
-        log.info("(Publishing error event to error topic: key={}, topic={})", consumerRecord.key(), consumerRecord.topic());
+    private void publishErrorEvent(ConsumerRecord<String, Event> consumerRecord) {
+        publishErrorEvent(consumerRecord.key(), consumerRecord.value(), consumerRecord.topic());
+    }
 
-        internalProducer.publish(topic, consumerRecord.key(), consumerRecord.value());
-        maybeApplyErrorCallback(consumerRecord);
+    private void publishErrorEvent(String key, Event event, String topic) {
+        String destination = getOrInferErrorTopic(errorTopic, topic);
+
+        log.info("(Publishing ERROR event to error topic: key={}, topic={})", key, destination);
+        internalProducer.publish(destination, key, event);
     }
 
     /**
