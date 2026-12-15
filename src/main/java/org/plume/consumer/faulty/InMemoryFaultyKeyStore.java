@@ -4,18 +4,16 @@ import org.apache.kafka.clients.consumer.ConsumerRecord;
 import org.plume.event.Event;
 
 import java.time.Instant;
-import java.util.HashSet;
-import java.util.Optional;
-import java.util.Set;
+import java.util.*;
 
 import static org.plume.event.EventHeaders.IDEMPOTENCY_KEY;
 
 /**
- * Default implementation of a faulty key store using an {@code HashSet} to store and retrieve keys.
+ * Default implementation of a faulty key store using a simple {@code ArrayList} to store and retrieve keys.
  */
 public class InMemoryFaultyKeyStore implements FaultyKeyStore {
 
-    private final Set<FaultyKey> store = new HashSet<>();
+    private final List<FaultyKey> store = new ArrayList<>();
 
 
     @Override
@@ -36,7 +34,7 @@ public class InMemoryFaultyKeyStore implements FaultyKeyStore {
     }
 
     @Override
-    public void create(ConsumerRecord<String, Event> consumerRecord, String groupId, FaultyKey.Status status, String statusLabel) {
+    public void append(ConsumerRecord<String, Event> consumerRecord, FaultyKey.Status status, String groupId, String statusLabel) {
         String hash = new String(consumerRecord.headers().lastHeader(IDEMPOTENCY_KEY).value());
 
         FaultyKey key = FaultyKey.initial(
@@ -44,6 +42,7 @@ public class InMemoryFaultyKeyStore implements FaultyKeyStore {
             consumerRecord.topic(),
             groupId,
             consumerRecord.value(),
+            null,
             hash,
             status,
             statusLabel
@@ -52,12 +51,29 @@ public class InMemoryFaultyKeyStore implements FaultyKeyStore {
     }
 
     @Override
-    public void upsertStatus(ConsumerRecord<String, Event> consumerRecord, String groupId, FaultyKey.Status status, String statusLabel) {
+    public void append(ConsumerRecord<String, Event> consumerRecord, FaultyKey.Status status, String groupId, String statusLabel, String eventString) {
+        String hash = new String(consumerRecord.headers().lastHeader(IDEMPOTENCY_KEY).value());
+
+        FaultyKey key = FaultyKey.initial(
+            consumerRecord.key(),
+            consumerRecord.topic(),
+            groupId,
+            consumerRecord.value(),
+            eventString,
+            hash,
+            status,
+            statusLabel
+        );
+        store.add(key);
+    }
+
+    @Override
+    public void upsertStatus(ConsumerRecord<String, Event> consumerRecord, FaultyKey.Status status, String groupId, String statusLabel) {
         find(consumerRecord)
             .ifPresentOrElse(key -> {
                 store.remove(key);
                 store.add(copyWithStatus(key, status, statusLabel));
-            }, () -> create(consumerRecord, groupId, status, statusLabel));
+            }, () -> append(consumerRecord, status, groupId, statusLabel));
     }
 
     private FaultyKey copyWithStatus(FaultyKey key, FaultyKey.Status status, String statusLabel) {
@@ -67,6 +83,7 @@ public class InMemoryFaultyKeyStore implements FaultyKeyStore {
             key.topic(),
             key.groupId(),
             key.event(),
+            key.eventString(),
             key.hash(),
             status,
             statusLabel,
@@ -74,5 +91,10 @@ public class InMemoryFaultyKeyStore implements FaultyKeyStore {
             Instant.now(),
             key.replayCount()
         );
+    }
+
+    // Access for testing purposes.
+    public List<FaultyKey> getStore() {
+        return Collections.unmodifiableList(store);
     }
 }

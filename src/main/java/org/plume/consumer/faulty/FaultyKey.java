@@ -13,7 +13,8 @@ import static java.util.UUID.randomUUID;
  * <p> Categorizes events with a status representing either :
  *
  * <ul>
- *     <li> The source of error (schema validation, deserialization, processing).
+ *     <li> Failure during deserialization.
+ *     <li> Failure during processing without a {@link org.plume.consumer.retry.RetriableException RetriableException}.
  *     <li> The status within the replay loop (requested / replaying, replay successful, max replays exceeded).
  * </ul>
  *
@@ -24,7 +25,8 @@ public record FaultyKey(
     String key,
     String topic,
     String groupId,
-    Event event,
+    Event event, // Source event that will be replayed.
+    String eventString, // String representation when dealing with deserialization / schema validation errors (cannot be cast to POJO).
     String hash,
     Status status,
     String statusLabel,
@@ -33,16 +35,15 @@ public record FaultyKey(
     int replayCount) {
 
     // Creation of an initial key with current timestamp and zero replay count.
-    public static FaultyKey initial(String key, String topic, String groupId, Event event,
+    public static FaultyKey initial(String key, String topic, String groupId, Event event, String eventString,
                                     String hash, Status status, String statusLabel) {
         return new FaultyKey(randomUUID().toString(),
-            key, topic, groupId, event, hash, status, statusLabel,
+            key, topic, groupId, event, eventString, hash, status, statusLabel,
             Instant.now(), null, 0);
     }
 
     public enum Status {
-        SCHEMA_FAIL,
-        SERDE_FAIL,
+        DESERIALIZATION_FAIL,
         PROCESS_FAIL,
         REPLAY_REQUESTED,
         REPLAY_OK,

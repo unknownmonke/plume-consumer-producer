@@ -34,10 +34,10 @@ public class EventJsonSchemaDeserializer extends KafkaJsonSchemaDeserializer<Eve
             return super.deserialize(topic, data);
 
         } catch (Exception e) {
-            log.error("Event deserialization failed for topic: {} - {}", topic, e.getMessage());
+            log.error("Event schema validation failed for topic: {} - {}", topic, e.getMessage());
 
             return EventFactory.buildDeserializationError(
-                String.format("Event deserialization failure: %s", e.getMessage()), e, data);
+                String.format("Event schema validation failure: %s", e.getMessage()), e, data);
         }
     }
 }

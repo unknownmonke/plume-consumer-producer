@@ -5,7 +5,6 @@ import org.plume.event.Event;
 
 import java.util.Optional;
 
-import static org.plume.event.EventHeaders.GROUP_ID;
 import static org.plume.event.EventHeaders.IDEMPOTENCY_KEY;
 
 /**
@@ -14,6 +13,8 @@ import static org.plume.event.EventHeaders.IDEMPOTENCY_KEY;
  * <p> This allows to check whether a specific event has already been in error, replayed, or reached maximum replay attempts.
  *
  * <p> Clients can implement this interface to provide their own storage mechanism.
+ *
+ * <p> <b>Operations are not idempotent</b> : duplicate keys will be added to preserve strict history of events.
  */
 public interface FaultyKeyStore {
 
@@ -34,26 +35,29 @@ public interface FaultyKeyStore {
     boolean hasExceededMaxReplay(ConsumerRecord<String, Event> consumerRecord, int maxReplayPerMessage);
 
     /**
-     * Creates a new faulty key with a given status.
+     * Appends a new faulty key with a given status. Not idempotent.
      */
-    void create(ConsumerRecord<String, Event> consumerRecord, String groupId, FaultyKey.Status status, String statusLabel);
+    void append(ConsumerRecord<String, Event> consumerRecord, FaultyKey.Status status, String groupId, String statusLabel);
 
     /**
-     * Keys are immutable. Create an identical key with updated status.
-     * If no key exists, create a new key.
+     * Appends a new faulty key with a given status and string-serialized event. Not idempotent.
      */
-    void upsertStatus(ConsumerRecord<String, Event> consumerRecord, String groupId, FaultyKey.Status status, String statusLabel);
+    void append(ConsumerRecord<String, Event> consumerRecord, FaultyKey.Status status, String groupId, String statusLabel, String eventString);
 
     /**
-     * Checks if the given consumer record matches a faulty key based on key, topic, hash and groupId.
+     * Keys are immutable. Creates an identical key with updated status.
+     * Not idempotent.
+     */
+    void upsertStatus(ConsumerRecord<String, Event> consumerRecord, FaultyKey.Status status, String groupId, String statusLabel);
+
+    /**
+     * Checks if the given consumer record matches a faulty key based on key, topic and hash.
      */
     default boolean equals(FaultyKey faultyKey, ConsumerRecord<String, Event> consumerRecord) {
-        String groupId = new String(consumerRecord.headers().lastHeader(GROUP_ID).value());
         String hash = new String(consumerRecord.headers().lastHeader(IDEMPOTENCY_KEY).value());
 
         return faultyKey.key().equals(consumerRecord.key())
             && faultyKey.topic().equals(consumerRecord.topic())
-            && faultyKey.hash().equals(hash)
-            && faultyKey.groupId().equals(groupId);
+            && faultyKey.hash().equals(hash);
     }
 }

@@ -6,7 +6,6 @@ public class EventHeaders {
     public static final String KEY = "key";
     public static final String PARTITION = "partition";
     public static final String TOPIC = "topic";
-    public static final String GROUP_ID = "groupId";
     public static final String IDEMPOTENCY_KEY = "idempotencyKey";
 
     // Event metadata.
