@@ -325,7 +325,7 @@ public class EventConsumer implements Runnable {
             String message = deserializationException.getMessage();
             String eventString = deserializationException.getOriginEvent();
 
-            faultyKeyStore.append(consumerRecord, FaultyKey.Status.DESERIALIZATION_FAIL, consumerBootstrap.getGroupId(), message, eventString);
+            faultyKeyStore.add(consumerRecord, FaultyKey.Status.DESERIALIZATION_FAIL, consumerBootstrap.getGroupId(), message, eventString);
 
         } else {
             publishErrorEvent(consumerRecord);
@@ -336,7 +336,7 @@ public class EventConsumer implements Runnable {
     private void handleMaxRetriesExceeded(ConsumerRecord<String, Event> consumerRecord) {
         if (enableFaultyHandling) {
             String message = "Max retries exceeded (" + maxRetriesPerMessage + ") for key: " + consumerRecord.key();
-            faultyKeyStore.append(consumerRecord, FaultyKey.Status.REPLAY_REQUESTED, consumerBootstrap.getGroupId(), message);
+            faultyKeyStore.add(consumerRecord, FaultyKey.Status.REPLAY_REQUESTED, consumerBootstrap.getGroupId(), message);
 
         } else {
             publishErrorEvent(
@@ -350,7 +350,7 @@ public class EventConsumer implements Runnable {
     private void handleProcessingError(ConsumerRecord<String, Event> consumerRecord, Exception e) {
         if (enableFaultyHandling) {
             String message = "Processing error for key: {" + consumerRecord.key() + "} - " + e.getMessage();
-            faultyKeyStore.append(consumerRecord, FaultyKey.Status.PROCESS_FAIL, consumerBootstrap.getGroupId(), message);
+            faultyKeyStore.add(consumerRecord, FaultyKey.Status.PROCESS_FAIL, consumerBootstrap.getGroupId(), message);
 
         } else {
             publishErrorEvent(e, "event-consumer-processing-error", consumerRecord);

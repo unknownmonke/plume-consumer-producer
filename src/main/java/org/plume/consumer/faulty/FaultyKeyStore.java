@@ -13,8 +13,6 @@ import static org.plume.event.EventHeaders.IDEMPOTENCY_KEY;
  * <p> This allows to check whether a specific event has already been in error, replayed, or reached maximum replay attempts.
  *
  * <p> Clients can implement this interface to provide their own storage mechanism.
- *
- * <p> <b>Operations are not idempotent</b> : duplicate keys will be added to preserve strict history of events.
  */
 public interface FaultyKeyStore {
 
@@ -32,23 +30,27 @@ public interface FaultyKeyStore {
     /**
      * Checks if a record has exceeded max replay count, if a key exists.
      */
-    boolean hasExceededMaxReplay(ConsumerRecord<String, Event> consumerRecord, int maxReplayPerMessage);
+    boolean hasReachedMaxReplay(ConsumerRecord<String, Event> consumerRecord, int maxReplayPerMessage);
 
     /**
-     * Appends a new faulty key with a given status. Not idempotent.
+     * Upserts a new faulty key with a given status. Used to override old status.
+     * Not idempotent : providing the same arguments will update timestamp.
      */
-    void append(ConsumerRecord<String, Event> consumerRecord, FaultyKey.Status status, String groupId, String statusLabel);
+    void upsert(ConsumerRecord<String, Event> consumerRecord, FaultyKey.Status status, String groupId, String statusLabel);
 
     /**
-     * Appends a new faulty key with a given status and string-serialized event. Not idempotent.
+     * Adds a new faulty key with a given status.
+     * Idempotent : if key already exists, nothing is done.
      */
-    void append(ConsumerRecord<String, Event> consumerRecord, FaultyKey.Status status, String groupId, String statusLabel, String eventString);
+    void add(ConsumerRecord<String, Event> consumerRecord, FaultyKey.Status status, String groupId, String statusLabel);
 
     /**
-     * Keys are immutable. Creates an identical key with updated status.
-     * Not idempotent.
+     * Adds a new faulty key with a given status and string-serialized event.
+     * Idempotent : if key already exists, nothing is done.
      */
-    void upsertStatus(ConsumerRecord<String, Event> consumerRecord, FaultyKey.Status status, String groupId, String statusLabel);
+    void add(ConsumerRecord<String, Event> consumerRecord, FaultyKey.Status status, String groupId, String statusLabel, String eventString);
+
+    void incrementReplayCount(FaultyKey key);
 
     /**
      * Checks if the given consumer record matches a faulty key based on key, topic and hash.

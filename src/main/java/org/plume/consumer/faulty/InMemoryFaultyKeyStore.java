@@ -9,11 +9,11 @@ import java.util.*;
 import static org.plume.event.EventHeaders.IDEMPOTENCY_KEY;
 
 /**
- * Default implementation of a faulty key store using a simple {@code ArrayList} to store and retrieve keys.
+ * Default implementation of a faulty key store using a simple {@code HashSet} to store and retrieve keys.
  */
 public class InMemoryFaultyKeyStore implements FaultyKeyStore {
 
-    private final List<FaultyKey> store = new ArrayList<>();
+    private final Set<FaultyKey> store = new HashSet<>();
 
 
     @Override
@@ -29,54 +29,48 @@ public class InMemoryFaultyKeyStore implements FaultyKeyStore {
     }
 
     @Override
-    public boolean hasExceededMaxReplay(ConsumerRecord<String, Event> consumerRecord, int maxReplayPerMessage) {
+    public boolean hasReachedMaxReplay(ConsumerRecord<String, Event> consumerRecord, int maxReplayPerMessage) {
         return find(consumerRecord).map(k -> k.replayCount() >= maxReplayPerMessage).orElse(false);
     }
 
     @Override
-    public void append(ConsumerRecord<String, Event> consumerRecord, FaultyKey.Status status, String groupId, String statusLabel) {
-        String hash = new String(consumerRecord.headers().lastHeader(IDEMPOTENCY_KEY).value());
-
-        FaultyKey key = FaultyKey.initial(
-            consumerRecord.key(),
-            consumerRecord.topic(),
-            groupId,
-            consumerRecord.value(),
-            null,
-            hash,
-            status,
-            statusLabel
-        );
-        store.add(key);
+    public void upsert(ConsumerRecord<String, Event> consumerRecord, FaultyKey.Status status, String groupId, String statusLabel) {
+        find(consumerRecord).ifPresent(store::remove);
+        add(consumerRecord, status, groupId, statusLabel);
     }
 
     @Override
-    public void append(ConsumerRecord<String, Event> consumerRecord, FaultyKey.Status status, String groupId, String statusLabel, String eventString) {
-        String hash = new String(consumerRecord.headers().lastHeader(IDEMPOTENCY_KEY).value());
-
-        FaultyKey key = FaultyKey.initial(
-            consumerRecord.key(),
-            consumerRecord.topic(),
-            groupId,
-            consumerRecord.value(),
-            eventString,
-            hash,
-            status,
-            statusLabel
-        );
-        store.add(key);
+    public void add(ConsumerRecord<String, Event> consumerRecord, FaultyKey.Status status, String groupId, String statusLabel) {
+        add(consumerRecord, status, groupId, statusLabel, null);
     }
 
     @Override
-    public void upsertStatus(ConsumerRecord<String, Event> consumerRecord, FaultyKey.Status status, String groupId, String statusLabel) {
-        find(consumerRecord)
-            .ifPresentOrElse(key -> {
-                store.remove(key);
-                store.add(copyWithStatus(key, status, statusLabel));
-            }, () -> append(consumerRecord, status, groupId, statusLabel));
+    public void add(ConsumerRecord<String, Event> consumerRecord, FaultyKey.Status status, String groupId, String statusLabel, String eventString) {
+        find(consumerRecord).ifPresentOrElse((_) -> {},
+            () -> {
+                String hash = new String(consumerRecord.headers().lastHeader(IDEMPOTENCY_KEY).value());
+
+                FaultyKey key = FaultyKey.initial(
+                    consumerRecord.key(),
+                    consumerRecord.topic(),
+                    groupId,
+                    consumerRecord.value(),
+                    eventString,
+                    hash,
+                    status,
+                    statusLabel
+                );
+                store.add(key);
+            });
     }
 
-    private FaultyKey copyWithStatus(FaultyKey key, FaultyKey.Status status, String statusLabel) {
+    @Override
+    public void incrementReplayCount(FaultyKey key) {
+        store.remove(key);
+        store.add(copy(key, key.status(), key.statusLabel(), key.replayCount() + 1));
+    }
+
+    private FaultyKey copy(FaultyKey key, FaultyKey.Status status, String statusLabel, int replayCount) {
         return new FaultyKey(
             key.uuid(),
             key.key(),
@@ -89,12 +83,12 @@ public class InMemoryFaultyKeyStore implements FaultyKeyStore {
             statusLabel,
             key.createdAt(),
             Instant.now(),
-            key.replayCount()
+            replayCount
         );
     }
 
     // Access for testing purposes.
     public List<FaultyKey> getStore() {
-        return Collections.unmodifiableList(store);
+        return store.stream().toList();
     }
 }
