@@ -6,6 +6,7 @@ public class Constants {
 
     public static final String ACKS = "all";
     public static final Integer MAX_RETRIES = 3;
+    public static final Integer MAX_REPLAYS = 3;
 
     private static final String DEAD_LETTER_QUEUE_SUFFIX = "_dlq";
     private static final String ERROR_SUFFIX = "_err";

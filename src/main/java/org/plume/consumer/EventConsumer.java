@@ -27,12 +27,14 @@ import org.plume.serialization.EventDeserializationException;
 
 import java.time.Duration;
 import java.util.Map;
+import java.util.Optional;
 import java.util.Properties;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.function.BiConsumer;
 import java.util.function.Consumer;
 
 import static org.plume.common.Constants.*;
+import static org.plume.consumer.faulty.FaultyKey.Status.*;
 
 @Slf4j
 public class EventConsumer implements Runnable {
@@ -47,11 +49,13 @@ public class EventConsumer implements Runnable {
     private final Map<?, ?> customProperties;
     private final boolean enableIdempotencyCheck;
     private final boolean enableFaultyHandling;
+    private final boolean enableReplayHandling;
     private final IdempotencyKeyStore idempotencyKeyStore;
     private final FaultyKeyStore faultyKeyStore;
     private final String dlqTopic;
     private final String errorTopic;
     private final Integer maxRetriesPerMessage;
+    private final Integer maxReplaysPerMessage;
 
     private KafkaConsumer<String, Event> kafkaConsumer;
     private InternalEventProducer internalProducer;
@@ -66,10 +70,12 @@ public class EventConsumer implements Runnable {
                           Map<?, ?> customProperties,
                           boolean enableIdempotencyCheck,
                           boolean enableFaultyHandling,
+                          boolean enableReplayHandling,
                           IdempotencyKeyStore idempotencyKeyStore,
                           FaultyKeyStore faultyKeyStore,
                           String dlqTopic, String errorTopic,
-                          Integer maxRetriesPerMessage
+                          Integer maxRetriesPerMessage,
+                          Integer maxReplaysPerMessage
     ) {
         log.info("Initializing consumer...");
 
@@ -81,11 +87,13 @@ public class EventConsumer implements Runnable {
         this.customProperties = customProperties;
         this.enableIdempotencyCheck = enableIdempotencyCheck;
         this.enableFaultyHandling = enableFaultyHandling;
+        this.enableReplayHandling = maybeEnableReplayHandling(enableReplayHandling, idempotencyKeyStore, faultyKeyStore);
         this.idempotencyKeyStore = maybeSetIdempotencyStore(idempotencyKeyStore);
         this.faultyKeyStore = maybeSetFaultyStore(faultyKeyStore);
         this.dlqTopic = dlqTopic;
         this.errorTopic = errorTopic;
         this.maxRetriesPerMessage = setOrDefault(maxRetriesPerMessage, MAX_RETRIES);
+        this.maxReplaysPerMessage = setOrDefault(maxReplaysPerMessage, MAX_REPLAYS);
 
         setupConsumer();
     }
@@ -180,6 +188,21 @@ public class EventConsumer implements Runnable {
         return faultyKeyStore;
     }
 
+    private boolean maybeEnableReplayHandling(boolean enableReplayHandling,
+                                              IdempotencyKeyStore idempotencyKeyStore, FaultyKeyStore faultyKeyStore) {
+        if (enableReplayHandling && faultyKeyStore == null) {
+            throw new IllegalStateException(
+                "Replay handling requires a FaultyKeyStore implementation. " +
+                    "Provide one via faultyKeyStore(...) " +
+                    "or remove enableReplayHandling() for default behavior.");
+        }
+        if (enableReplayHandling && idempotencyKeyStore == null) {
+            log.warn("Replay handling is enabled without an IdempotencyKeyStore implementation. "
+                + "Duplicate events will not be detected and may be replayed more than once.");
+        }
+        return enableReplayHandling;
+    }
+
     /* ------------------------------------------------------------------------ */
 
     /**
@@ -231,6 +254,29 @@ public class EventConsumer implements Runnable {
                 return;
             }
         }
+        if (enableReplayHandling) {
+            Optional<FaultyKey> key = faultyKeyStore.find(consumerRecord);
+
+            if (key.isPresent()) {
+                switch (key.get().status()) {
+                    case REPLAY_REQUESTED -> {
+                        if (faultyKeyStore.hasReachedMaxReplay(consumerRecord, maxReplaysPerMessage)) {
+                            String message = "Max replays exceeded (" + maxReplaysPerMessage + ") for key: " + consumerRecord.key();
+                            log.info(message);
+                            faultyKeyStore.upsert(consumerRecord, REPLAY_KO, consumerBootstrap.getGroupId(), message);
+                            return;
+
+                        } else {
+                            faultyKeyStore.incrementReplayCount(key.get());
+                        }
+                    }
+                    case REPLAY_OK -> {}
+                    default -> {
+                        return;
+                    }
+                }
+            }
+        }
         processRecordWithRetries(consumerRecord);
     }
 
@@ -271,6 +317,9 @@ public class EventConsumer implements Runnable {
 
     private BiConsumer<Headers, Event> onSuccess(ConsumerRecord<String, Event> consumerRecord) {
         return (_, _) -> {
+            if (enableReplayHandling && faultyKeyStore.exists(consumerRecord)) {
+                faultyKeyStore.upsert(consumerRecord, REPLAY_OK, consumerBootstrap.getGroupId(), "");
+            }
             if (enableIdempotencyCheck) {
                 idempotencyKeyStore.save(consumerRecord, consumerBootstrap.getGroupId());
             }
@@ -325,7 +374,8 @@ public class EventConsumer implements Runnable {
             String message = deserializationException.getMessage();
             String eventString = deserializationException.getOriginEvent();
 
-            faultyKeyStore.add(consumerRecord, FaultyKey.Status.DESERIALIZATION_FAIL, consumerBootstrap.getGroupId(), message, eventString);
+            // Does not add if already present.
+            faultyKeyStore.add(consumerRecord, DESERIALIZATION_FAIL, consumerBootstrap.getGroupId(), message, eventString);
 
         } else {
             publishErrorEvent(consumerRecord);
@@ -334,9 +384,12 @@ public class EventConsumer implements Runnable {
     }
 
     private void handleMaxRetriesExceeded(ConsumerRecord<String, Event> consumerRecord) {
-        if (enableFaultyHandling) {
+        if (enableFaultyHandling || enableReplayHandling) {
             String message = "Max retries exceeded (" + maxRetriesPerMessage + ") for key: " + consumerRecord.key();
-            faultyKeyStore.add(consumerRecord, FaultyKey.Status.REPLAY_REQUESTED, consumerBootstrap.getGroupId(), message);
+            log.info(message);
+
+            // Upserts with updated status if already present (only possibility : REPLAY_REQUESTED, REPLAY_OK when duplicate and idempotency disabled).
+            faultyKeyStore.upsert(consumerRecord, REPLAY_REQUESTED, consumerBootstrap.getGroupId(), message);
 
         } else {
             publishErrorEvent(
@@ -348,9 +401,12 @@ public class EventConsumer implements Runnable {
     }
 
     private void handleProcessingError(ConsumerRecord<String, Event> consumerRecord, Exception e) {
-        if (enableFaultyHandling) {
+        if (enableFaultyHandling || enableReplayHandling) {
             String message = "Processing error for key: {" + consumerRecord.key() + "} - " + e.getMessage();
-            faultyKeyStore.add(consumerRecord, FaultyKey.Status.PROCESS_FAIL, consumerBootstrap.getGroupId(), message);
+            log.info(message);
+
+            // Upserts with updated status if already present.
+            faultyKeyStore.upsert(consumerRecord, PROCESS_FAIL, consumerBootstrap.getGroupId(), message);
 
         } else {
             publishErrorEvent(e, "event-consumer-processing-error", consumerRecord);
@@ -402,11 +458,13 @@ public class EventConsumer implements Runnable {
         private Map<?, ?> customProperties;
         private boolean enableIdempotencyCheck = false;
         private boolean enableFaultyHandling = false;
+        private boolean enableReplayHandling = false;
         private IdempotencyKeyStore idempotencyKeyStore;
         private FaultyKeyStore faultyKeyStore;
         private String dlqTopic;
         private String errorTopic;
         private Integer maxRetriesPerMessage;
+        private Integer maxReplaysPerMessage;
 
         public ConsumerBuilder errorCallback(Consumer<ErrorOnFallback> errorCallback) {
             this.errorCallback = errorCallback;
@@ -438,6 +496,11 @@ public class EventConsumer implements Runnable {
             return this;
         }
 
+        public ConsumerBuilder enableReplayHandling() {
+            this.enableReplayHandling = true;
+            return this;
+        }
+
         public ConsumerBuilder idempotencyKeyStore(IdempotencyKeyStore idempotencyKeyStore) {
             this.idempotencyKeyStore = idempotencyKeyStore;
             return this;
@@ -463,11 +526,17 @@ public class EventConsumer implements Runnable {
             return this;
         }
 
+        public ConsumerBuilder maxReplaysPerMessage(Integer maxReplaysPerMessage) {
+            this.maxReplaysPerMessage = maxReplaysPerMessage;
+            return this;
+        }
+
         public EventConsumer build() {
             return new EventConsumer(
                 consumerBootstrap, consumerFunction, errorCallback, startupManager, shutdownManager,
-                customProperties, enableIdempotencyCheck, enableFaultyHandling, idempotencyKeyStore,
-                faultyKeyStore, dlqTopic, errorTopic, maxRetriesPerMessage
+                customProperties, enableIdempotencyCheck, enableFaultyHandling, enableReplayHandling,
+                idempotencyKeyStore, faultyKeyStore, dlqTopic, errorTopic, maxRetriesPerMessage,
+                maxReplaysPerMessage
             );
         }
     }
