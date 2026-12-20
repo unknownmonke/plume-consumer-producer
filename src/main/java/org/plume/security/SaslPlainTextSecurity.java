@@ -2,7 +2,12 @@ package org.plume.security;
 
 import static org.apache.kafka.common.security.auth.SecurityProtocol.SASL_PLAINTEXT;
 
-public class SaslPlainTextSecurity extends AbstractSaslSecurity implements Security {
+/**
+ * Holder class for {@code SASL_PLAINTEXT} authentication protocol.
+ *
+ * <li> {@code SASL_PLAINTEXT} - SASL authenticated, non-encrypted channel.
+ */
+public class SaslPlainTextSecurity extends AbstractPlainSaslSecurity {
 
     public SaslPlainTextSecurity(String username, String password) {
         super(SASL_PLAINTEXT, username, password);

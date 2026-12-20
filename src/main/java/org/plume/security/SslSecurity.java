@@ -4,12 +4,16 @@ import lombok.ToString;
 
 import java.util.Properties;
 
-import static org.apache.kafka.clients.CommonClientConfigs.SECURITY_PROTOCOL_CONFIG;
 import static org.apache.kafka.common.config.SslConfigs.*;
 import static org.apache.kafka.common.security.auth.SecurityProtocol.SSL;
 
+/**
+ * Holder class for the {@code SSL} authentication protocol.
+ *
+ * <li> {@code SSL} - authentication through TLS certificates.
+ */
 @ToString(callSuper = true)
-public class SslSecurity extends AbstractSecurity implements Security {
+public class SslSecurity extends AbstractSecurity {
 
     private final String trustStoreLocation;
     private final String trustStorePassword;
@@ -28,8 +32,7 @@ public class SslSecurity extends AbstractSecurity implements Security {
 
     @Override
     public Properties securityConfig() {
-        Properties config = new Properties();
-        config.put(SECURITY_PROTOCOL_CONFIG, protocol.name());
+        Properties config = super.securityConfig();
         config.put(SSL_TRUSTSTORE_LOCATION_CONFIG, trustStoreLocation);
         config.put(SSL_TRUSTSTORE_PASSWORD_CONFIG, trustStorePassword);
         config.put(SSL_KEYSTORE_LOCATION_CONFIG, keyStoreLocation);

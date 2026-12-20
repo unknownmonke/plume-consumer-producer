@@ -19,7 +19,7 @@ import static org.apache.kafka.clients.CommonClientConfigs.CLIENT_ID_CONFIG;
  *
  * <li> Bootstrap servers.
  * <li> Client ID.
- * <li> Security.
+ * <li> Security properties.
  * <li> Schema registry configuration.
  */
 @ToString
