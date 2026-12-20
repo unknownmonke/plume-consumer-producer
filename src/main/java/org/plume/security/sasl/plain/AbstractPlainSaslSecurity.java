@@ -1,7 +1,8 @@
-package org.plume.security;
+package org.plume.security.sasl.plain;
 
 import lombok.ToString;
 import org.apache.kafka.common.security.auth.SecurityProtocol;
+import org.plume.security.AbstractSecurity;
 
 import java.util.Properties;
 

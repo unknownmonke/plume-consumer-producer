@@ -1,4 +1,4 @@
-package org.plume.security;
+package org.plume.security.sasl.plain;
 
 import static org.apache.kafka.common.security.auth.SecurityProtocol.SASL_PLAINTEXT;
 
