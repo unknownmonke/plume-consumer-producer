@@ -110,15 +110,15 @@ public class EventProducer {
     }
 
     private IdempotencyKeyStore maybeSetIdempotencyStore(IdempotencyKeyStore idempotencyKeyStore) {
-        if (idempotencyKeyStore == null) {
-            if (enableIdempotencyCheck) {
-                throw new IllegalStateException(
-                    "Idempotency check is active without an IdempotencyKeyStore implementation. " +
-                        "Provide one via idempotencyKeyStore(...) " +
-                        "or remove enableIdempotencyCheck() for default behavior.");
-            }
+        if (!enableIdempotencyCheck) {
             log.warn("Producer-side IdempotencyKeyStore feature is explicitly disabled. "
                 + "Duplicate events will not be detected and may be published more than once.");
+
+        } else if (idempotencyKeyStore == null) {
+            throw new IllegalStateException(
+                "Idempotency check is active without an IdempotencyKeyStore implementation. " +
+                    "Provide one via idempotencyKeyStore(...) " +
+                    "or remove enableIdempotencyCheck() for default behavior.");
         }
         return idempotencyKeyStore;
     }

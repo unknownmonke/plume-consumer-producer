@@ -18,5 +18,6 @@ package org.plume.lifecycle;
  */
 @FunctionalInterface
 public interface StartupManager {
+
     void registerStartupHook(Runnable startup);
 }

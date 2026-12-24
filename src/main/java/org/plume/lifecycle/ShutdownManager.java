@@ -20,5 +20,6 @@ package org.plume.lifecycle;
  */
 @FunctionalInterface
 public interface ShutdownManager {
+
     void registerShutdownHook(Runnable shutdown);
 }

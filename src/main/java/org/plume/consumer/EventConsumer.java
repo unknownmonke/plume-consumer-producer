@@ -154,6 +154,7 @@ public class EventConsumer implements Runnable {
         if (shutdownManager == null) {
             // Registers default shutdown hook.
             Runtime.getRuntime().addShutdownHook(new Thread(this::stop));
+
         } else {
             // Registers provided hook.
             shutdownManager.registerShutdownHook(this);
@@ -452,6 +453,7 @@ public class EventConsumer implements Runnable {
 
         private final ConsumerBootstrap consumerBootstrap;
         private final BiConsumer<Headers, Event> consumerFunction;
+
         private Consumer<ErrorOnFallback> errorCallback;
         private StartupManager startupManager;
         private ShutdownManager shutdownManager;
@@ -465,6 +467,7 @@ public class EventConsumer implements Runnable {
         private String errorTopic;
         private Integer maxRetriesPerMessage;
         private Integer maxReplaysPerMessage;
+
 
         public ConsumerBuilder errorCallback(Consumer<ErrorOnFallback> errorCallback) {
             this.errorCallback = errorCallback;
