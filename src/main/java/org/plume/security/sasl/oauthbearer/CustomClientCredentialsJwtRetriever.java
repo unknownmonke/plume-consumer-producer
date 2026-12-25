@@ -59,7 +59,8 @@ public class CustomClientCredentialsJwtRetriever implements JwtRetriever {
     public void configure(Map<String, ?> configs, String saslMechanism, List<AppConfigurationEntry> jaasConfigEntries) {
 
         if (!"OAUTHBEARER".equalsIgnoreCase(saslMechanism)) {
-            throw new IllegalArgumentException("Unsupported SASL mechanism: " + saslMechanism);
+            throw new IllegalArgumentException(
+                String.format("Unsupported SASL mechanism: %s", saslMechanism));
         }
 
         Map<String, String> jaasOptions = extractJaasOptions(jaasConfigEntries);
@@ -131,12 +132,15 @@ public class CustomClientCredentialsJwtRetriever implements JwtRetriever {
             response = httpClient.send(request, HttpResponse.BodyHandlers.ofString(UTF_8));
 
         } catch (IOException e) {
-            throw new RetryableTokenException("OAuth token endpoint " + tokenEndpointUrl + " is unreachable: ", e);
+            throw new RetryableTokenException(
+                String.format("OAuth token endpoint %s is unreachable:", tokenEndpointUrl), e);
         }
         int status = response.statusCode();
 
         if (status != 200) {
-            String message = "OAuth token endpoint " + tokenEndpointUrl + " returned HTTP " + status + " with body: " + response.body();
+            String message = String.format(
+                "OAuth token endpoint %s returned HTTP %s with body: %s", tokenEndpointUrl, status, response.body());
+
             throw status == 429 || status >= 500
                 ? new RetryableTokenException(message, null)
                 : new IOException(message);

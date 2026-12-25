@@ -403,7 +403,8 @@ public class EventConsumer implements Runnable {
 
     private void handleMaxRetriesExceeded(ConsumerRecord<String, Event> consumerRecord) {
         if (enableFaultyHandling || enableReplayHandling) {
-            String message = "Max retries exceeded (" + maxRetriesPerMessage + ") for key: " + consumerRecord.key();
+            String message = String.format(
+                "Max retries exceeded (%s) for key: %s", maxRetriesPerMessage, consumerRecord.key());
             log.info(message);
 
             // Upserts with updated status if already present (only possibility : REPLAY_REQUESTED, REPLAY_OK when duplicate and idempotency disabled).
@@ -412,7 +413,7 @@ public class EventConsumer implements Runnable {
         } else {
             publishErrorEvent(
                 new MaxRetriesExceededException(
-                    "Max retries exceeded (" + maxRetriesPerMessage + ") for key: " + consumerRecord.key()),
+                    String.format("Max retries exceeded (%s) for key: %s", maxRetriesPerMessage, consumerRecord.key())),
                 "event-consumer-max-retries-exceeded",
                 consumerRecord);
         }
@@ -420,7 +421,8 @@ public class EventConsumer implements Runnable {
 
     private void handleProcessingError(ConsumerRecord<String, Event> consumerRecord, Exception e) {
         if (enableFaultyHandling || enableReplayHandling) {
-            String message = "Processing error for key: {" + consumerRecord.key() + "} - " + e.getMessage();
+            String message = String.format(
+                "Processing error for key: {%s} - %s", consumerRecord.key(), e.getMessage());
             log.info(message);
 
             // Upserts with updated status if already present.

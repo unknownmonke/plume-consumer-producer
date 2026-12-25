@@ -106,7 +106,8 @@ public class SerializationTest extends AbstractIT {
         createTopic(dlqTopic, 1, (short) 1);
 
         // Registers dlq subject.
-        registerSchema(type, dlqTopic + "-value-" + type.name().toLowerCase());
+        registerSchema(type,
+            String.format("%s-value-%s", dlqTopic, type.name().toLowerCase()));
 
         SchemaRegistryConfig schemaRegistryConfig = new SchemaRegistryConfig(
             getSchemaRegistryUrl(), "user", "pwd", type,TopicSchemaTypeNameStrategy.class.getName());

@@ -17,10 +17,10 @@ public final class SaslPropertiesValidator {
             String value = entry.getValue();
 
             if (!key.startsWith("sasl.")) {
-                throw new IllegalArgumentException("Invalid SASL configuration property: " + key);
+                throw new IllegalArgumentException(String.format("Invalid SASL configuration property: %s", key));
             }
             if (value == null) {
-                throw new IllegalArgumentException("SASL configuration property value must not be null: " + key);
+                throw new IllegalArgumentException(String.format("SASL configuration property value must not be null: %s", key));
             }
         }
         return properties;

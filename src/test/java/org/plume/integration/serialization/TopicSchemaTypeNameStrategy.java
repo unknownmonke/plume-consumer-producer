@@ -34,6 +34,6 @@ public class TopicSchemaTypeNameStrategy implements SubjectNameStrategy {
             return null;
         }
         String kv = isKey ? "key" : "value";
-        return topic + "-" + kv + "-" + schema.schemaType().toLowerCase();
+        return String.format("%s-%s-%s", topic, kv, schema.schemaType().toLowerCase());
     }
 }
