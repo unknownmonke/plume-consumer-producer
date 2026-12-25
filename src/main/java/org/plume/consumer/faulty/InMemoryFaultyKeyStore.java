@@ -6,6 +6,7 @@ import org.plume.event.Event;
 import java.time.Instant;
 import java.util.*;
 
+import static org.plume.consumer.faulty.FaultyKey.Status.REPLAY_REQUESTED;
 import static org.plume.event.EventHeaders.IDEMPOTENCY_KEY;
 
 /**
@@ -18,19 +19,39 @@ public class InMemoryFaultyKeyStore implements FaultyKeyStore {
 
     @Override
     public boolean exists(ConsumerRecord<String, Event> consumerRecord) {
-        return store.stream().anyMatch(faultyKey -> equals(faultyKey, consumerRecord));
+        return store.stream().anyMatch(k -> equals(k, consumerRecord));
+    }
+
+    @Override
+    public boolean existsForKey(ConsumerRecord<String, Event> consumerRecord) {
+        return store.stream()
+            .anyMatch(k ->
+                k.key().equals(consumerRecord.key())
+                && k.topic().equals(consumerRecord.topic())
+                && k.status() == REPLAY_REQUESTED
+            );
     }
 
     @Override
     public Optional<FaultyKey> find(ConsumerRecord<String, Event> consumerRecord) {
         return store.stream()
-                .filter(faultyKey -> equals(faultyKey, consumerRecord))
-                .findFirst();
+            .filter(k -> equals(k, consumerRecord))
+            .findFirst();
     }
 
     @Override
-    public boolean hasReachedMaxReplay(ConsumerRecord<String, Event> consumerRecord, int maxReplayPerMessage) {
-        return find(consumerRecord).map(k -> k.replayCount() >= maxReplayPerMessage).orElse(false);
+    public boolean hasReachedMaxReplay(FaultyKey key, int maxReplayPerMessage) {
+        return key.replayCount() >= maxReplayPerMessage;
+    }
+
+    @Override
+    public boolean isOldestReplayEvent(FaultyKey key) {
+        return store.stream()
+            .filter(k -> k.key().equals(key.key()) && k.topic().equals(key.topic()))
+            .filter(k -> k.status() == REPLAY_REQUESTED)
+            .min(Comparator.comparing(FaultyKey::createdAt))
+            .map(k -> k.hash().equals(key.hash()))
+            .orElse(false);
     }
 
     @Override

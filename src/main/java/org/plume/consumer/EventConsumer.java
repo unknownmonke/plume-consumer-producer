@@ -256,19 +256,27 @@ public class EventConsumer implements Runnable {
             }
         }
         if (enableReplayHandling) {
-            Optional<FaultyKey> key = faultyKeyStore.find(consumerRecord);
+            Optional<FaultyKey> key$ = faultyKeyStore.find(consumerRecord);
 
-            if (key.isPresent()) {
-                switch (key.get().status()) {
+            if (key$.isPresent()) {
+                FaultyKey key = key$.get();
+
+                switch (key.status()) {
                     case REPLAY_REQUESTED -> {
-                        if (faultyKeyStore.hasReachedMaxReplay(consumerRecord, maxReplaysPerMessage)) {
-                            String message = "Max replays exceeded (" + maxReplaysPerMessage + ") for key: " + consumerRecord.key();
+                        if (faultyKeyStore.hasReachedMaxReplay(key, maxReplaysPerMessage)) {
+
+                            String message = String.format(
+                                "Max replays exceeded (%s) for key: %s", maxReplaysPerMessage, consumerRecord.key());
+
                             log.info(message);
                             faultyKeyStore.upsert(consumerRecord, REPLAY_KO, consumerBootstrap.getGroupId(), message);
                             return;
 
+                        } else if (faultyKeyStore.isOldestReplayEvent(key)) {
+                            faultyKeyStore.incrementReplayCount(key);
+
                         } else {
-                            faultyKeyStore.incrementReplayCount(key.get());
+                            return;
                         }
                     }
                     case REPLAY_OK -> {}
@@ -276,6 +284,15 @@ public class EventConsumer implements Runnable {
                         return;
                     }
                 }
+            } else if (faultyKeyStore.existsForKey(consumerRecord)) {
+
+                String message = String.format(
+                    "Earlier events to replay exist for key: {%s}. Event will enter replay loop to preserve ordering.",
+                    consumerRecord.key());
+
+                log.info(message);
+                faultyKeyStore.upsert(consumerRecord, REPLAY_REQUESTED, consumerBootstrap.getGroupId(), message);
+                return;
             }
         }
         processRecordWithRetries(consumerRecord);

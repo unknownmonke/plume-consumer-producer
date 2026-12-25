@@ -17,10 +17,16 @@ import static org.plume.event.EventHeaders.IDEMPOTENCY_KEY;
 public interface FaultyKeyStore {
 
     /**
-     * Checks if a faulty key exists for the given consumer record.
+     * Checks if a faulty key exists for a given consumer record.
      * Finds by key, topic, hash and groupId.
      */
     boolean exists(ConsumerRecord<String, Event> consumerRecord);
+
+    /**
+     * Checks if some faulty keys to be replayed exist for a given consumer record.
+     * Finds by key, topic and {@link FaultyKey.Status#REPLAY_REQUESTED REPLAY_REQUESTED} status.
+     */
+    boolean existsForKey(ConsumerRecord<String, Event> consumerRecord);
 
     /**
      * Finds by key, topic, hash and groupId.
@@ -28,9 +34,15 @@ public interface FaultyKeyStore {
     Optional<FaultyKey> find(ConsumerRecord<String, Event> consumerRecord);
 
     /**
-     * Checks if a record has exceeded max replay count, if a key exists.
+     * Checks if a key has exceeded max replay count.
      */
-    boolean hasReachedMaxReplay(ConsumerRecord<String, Event> consumerRecord, int maxReplayPerMessage);
+    boolean hasReachedMaxReplay(FaultyKey key, int maxReplayPerMessage);
+
+    /**
+     * Checks if a record that should be replayed is the oldest record to replay by processing time, for the same event key and topic.
+     * If not, event should not be replayed to preserve ordering.
+     */
+    boolean isOldestReplayEvent(FaultyKey key);
 
     /**
      * Upserts a new faulty key with a given status. Used to override old status.
